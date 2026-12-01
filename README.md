@@ -101,7 +101,7 @@ pnpm test:e2e
 pnpm build
 ```
 
-Al iniciar una sesión de trabajo, ejecuta `node init-quick.mjs` para revisar el entorno, los archivos base y las especificaciones requeridas. Antes de cerrar una feature, `node init-full.mjs` añade el escaneo de secretos y los tests unitarios. Consulta la [guía de verificación](docs/verification.md) para tipos, lint, build y pruebas de extremo a extremo.
+El [chequeo de inicio de sesión](AGENTS.md#1-antes-de-empezar-obligatorio) revisa el entorno, los archivos base y las especificaciones requeridas una vez por sesión. Antes de cerrar una feature, `node init-full.mjs` añade el escaneo de secretos y los tests unitarios. Consulta la [guía de verificación](docs/verification.md) para tipos, lint, build y pruebas de extremo a extremo.
 
 ## Mapa del código
 

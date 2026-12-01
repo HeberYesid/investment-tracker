@@ -22,7 +22,7 @@ Manually launch a gated Research → Plan → TDD → Review → Commit pipeline
 
 ## Pipeline
 
-1. **Arranque:** ejecuta `node init-quick.mjs`; confirma la feature y el worktree asignados, y consulta solo su entrada en `feature_list.json`. Si no existe, clasifícala como nueva feature.
+1. **Arranque:** confirma la feature y el worktree asignados, y consulta solo su entrada en `feature_list.json`. Si no existe, clasifícala como nueva feature.
 2. **Ruta según estado:**
    - `pending` → Lanzar `spec-author` (crea spec EARS en `openspec/changes/<name>/`, transiciona a `spec_ready`).
    - `spec_ready` → **PARAR.** La puerta de aprobación humana está cerrada. Decir: "Spec listo en `openspec/changes/<name>/`. Revísalo y di **'aprobado'** para continuar, o pídeme cambios."

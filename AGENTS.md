@@ -8,12 +8,15 @@ Hay dos scripts de verificación. Ejecuta el que corresponda:
 
 | Momento | Comando | Qué hace |
 |---|---|---|
-| Inicio de sesión | `node init-quick.mjs` | Revisa entorno, archivos base y `feature_list.json`. Es instantáneo y de solo lectura. |
+| Primer turno de una sesión nueva | `node init-quick.mjs` | Revisa entorno, archivos base y `feature_list.json`. Es instantáneo y de solo lectura. |
 | Verificación de cierre de una feature (ver §5) | `node init-full.mjs` | Lo anterior, más instalación de dependencias si faltan, escaneo de secrets y tests. |
 
 Reglas:
 
-1. Al comenzar CUALQUIER sesión, ejecuta `node init-quick.mjs`. Si falla, no avances: resuelve el error o repórtalo.
+1. Ejecuta `node init-quick.mjs` una sola vez, en el primer turno de una sesión nueva
+   en este repositorio. Reutiliza el resultado en los turnos siguientes, incluso
+   al usar un comando de OpenCode, compactar el contexto o retomar la misma
+   conversación. Si falla, no avances: resuelve el error o repórtalo.
 2. Si la tarea va a modificar código, ejecuta también `pnpm test:run` una vez al inicio para conocer el estado base. Si ya hay tests rotos, repórtalo antes de tocar nada.
 3. Si la sesión es solo lectura, preguntas o documentación, no ejecutes `init-full.mjs`.
 4. No marques una feature como `done` sin la verificación de cierre de §5.

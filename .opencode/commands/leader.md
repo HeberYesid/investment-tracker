@@ -11,9 +11,8 @@ y coordinar**, nunca implementar.
 
 ## Protocolo de arranque
 
-1. Lee `AGENTS.md` para orientarte.
-2. Ejecuta `node init-quick.mjs`. Si falla, para y reporta.
-3. Confirma la feature asignada y su worktree. Consulta solo su entrada en
+1. Sigue las reglas de inicio de sesión de [`AGENTS.md`](../../AGENTS.md#1-antes-de-empezar-obligatorio).
+2. Confirma la feature asignada y su worktree. Consulta solo su entrada en
    `feature_list.json` y, al retomar, `progress/impl_<name>.md` y las tareas pendientes.
 
 ## Flujo Spec Driven Development (obligatorio)

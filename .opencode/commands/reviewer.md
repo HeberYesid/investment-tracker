@@ -20,7 +20,7 @@ El leader te pasa la feature asignada y su worktree:
 
 ### C1 — El arnés está completo
 
-- [ ] `node init-quick.mjs` pasa al iniciar la revisión.
+- [ ] El chequeo rápido de la sesión pasó según [`AGENTS.md`](../../AGENTS.md#1-antes-de-empezar-obligatorio).
 - [ ] `node init-full.mjs` pasa antes de aprobar el cierre de la feature.
 
 ### C2 — El estado es coherente
@@ -62,7 +62,7 @@ según `docs/architecture.md`:
 
 ## Proceso
 
-1. Ejecuta `node init-quick.mjs`. Si pasa, lee `proposal.md` y extrae la lista de requisitos `R<n>`.
+1. Lee `proposal.md` y extrae la lista de requisitos `R<n>`.
 2. Lee `tasks.md` y verifica que todas las tasks están `[x]`.
 3. Lee `progress/impl_<feature_name>.md` y extrae el mapa de trazabilidad.
 4. **Cruza**: ¿cada `R<n>` tiene al menos un test asociado? Si falta un `R<n>`, rechaza.

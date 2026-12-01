@@ -23,7 +23,7 @@ Sigue el flujo SDD del proyecto: `pending → spec_ready → ⏸ humano → in_p
 
 ## Pipeline
 
-1. **Arranque:** ejecuta `node init-quick.mjs`; confirma la feature y el worktree asignados, y consulta solo su entrada en `feature_list.json`.
+1. **Arranque:** confirma la feature y el worktree asignados, y consulta solo su entrada en `feature_list.json`.
 2. **Ruta según estado:**
    - `pending` / no existe → Lanzar `spec-author` para crear/actualizar `openspec/changes/<name>/` con los nuevos requirements EARS.
    - `spec_ready` → **PARAR.** "Spec listo en `openspec/changes/<name>/`. Revísalo y di **'aprobado'** para continuar."

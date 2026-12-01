@@ -7,8 +7,7 @@ description: Guarda un punto de reanudación breve para la feature asignada.
 **Entrada:** `$ARGUMENTS` indica la feature. Si no hay argumento, usa solo la
 feature asignada a esta sesión y worktree; si no hay una clara, pregunta.
 
-1. Ejecuta `node init-quick.mjs`; si falla, informa y detente. Confirma la rama y
-   el worktree y revisa el estado de Git antes de editar.
+1. Confirma la rama y el worktree y revisa el estado de Git antes de editar.
 2. Si la feature queda pendiente, crea o actualiza **Para retomar** en
    `progress/impl_<name>.md`. Conserva la evidencia y la trazabilidad ya registradas.
 3. Anota qué quedó verificado, qué falta o bloquea y el siguiente paso, incluida

@@ -18,7 +18,7 @@ El leader te pasa la feature asignada y su worktree:
 
 ### 1. Verificar punto de partida
 
-- Trabaja solo en el worktree asignado. Ejecuta `node init-quick.mjs` y, antes de modificar código, `pnpm test:run` para conocer la línea base.
+- Trabaja solo en el worktree asignado. Antes de modificar código, ejecuta `pnpm test:run` para conocer la línea base.
 - Lee el `proposal.md` completo (requirements EARS) y el `design.md`.
 - Si la nota `progress/impl_<feature_name>.md` ya existe, lee **Para retomar** y conserva la evidencia previa. Si no, créala con esta plantilla:
   ```markdown
