@@ -26,6 +26,16 @@ pnpm dev
 
 Abre [http://127.0.0.1:3000](http://127.0.0.1:3000) si usas el `NEXT_PUBLIC_SITE_URL` del ejemplo. Mantén el mismo origen en el navegador, la variable y la configuración de Auth.
 
+### Vista previa local con datos ficticios
+
+```bash
+pnpm dev:preview
+```
+
+Con las dependencias instaladas, el comando abre una ventana dedicada de Chrome o del Chromium de Playwright si ya está instalado. Puedes recorrer el resumen, las operaciones y sus formularios, la importación, el análisis avanzado y los miembros de una cartera ficticia de solo lectura. No requiere `.env.local`, Docker ni credenciales.
+
+Usa la ventana que abre el comando y ciérrala para salir. En Windows, Ctrl+C desde `cmd.exe` puede dejar el terminal esperando respuesta en `Terminate batch job (Y/N)?`. La vista previa usa una copia temporal del código: reinicia el comando para ver tus cambios.
+
 ## Environment
 
 Copy `.env.example` to `.env.local` and fill in the Supabase values:

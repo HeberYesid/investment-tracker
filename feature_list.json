@@ -161,6 +161,21 @@
       "status": "done"
     },
     {
+      "id": 16,
+      "name": "local-dev-preview",
+      "title": "Vista previa local de desarrollo sin inicio de sesión manual",
+      "description": "Abrir investment-tracker en un navegador dedicado con una identidad OWNER y datos sintéticos, sin cambiar la autenticación de la aplicación normal.",
+      "acceptance": [
+        "Launcher explícito en loopback y sesión OWNER aislada, aceptada solo por el doble local (R1–R2)",
+        "Resumen, operaciones/nueva/edición desde una fila semilla, importación, avanzado y miembros visibles sin enviar formularios (R3)",
+        "Entorno y cachés separados; tráfico de negocio solo local y sin sync, backfill ni OTP (R4–R5)",
+        "Rutas públicas y protección anónima normales; ninguna identidad sintética en producción (R6)",
+        "Cierre verificado de los recursos propios al terminar o fallar (R7)"
+      ],
+      "sdd": true,
+      "status": "blocked"
+    },
+    {
       "id": 17,
       "name": "fix-fee-quantity-consistency",
       "title": "Cantidad coherente en comisiones independientes",

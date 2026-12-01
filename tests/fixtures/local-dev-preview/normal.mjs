@@ -1,0 +1,31 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+
+// Independiente del doble OWNER: este servidor nunca autentica una sesión.
+export async function startAnonymousBackend() {
+  let userRequests = 0;
+  const server = createServer((req, res) => {
+    const path = URL.parse(req.url, "http://127.0.0.1")?.pathname;
+    let status = 403;
+    let data = { message: "No disponible en la fixture anónima" };
+    if (req.method === "GET" && path === "/auth/v1/user") {
+      userRequests++;
+      status = 401;
+      data = { code: "bad_jwt", message: "Identidad no reconocida" };
+    }
+    if ((req.method === "GET" && ["/rest/v1/trades", "/rest/v1/assets", "/rest/v1/market_prices"].includes(path)) ||
+        (req.method === "POST" && path === "/rest/v1/rpc/get_latest_market_prices")) {
+      status = 200;
+      data = [];
+    }
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(data));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return {
+    origin: `http://127.0.0.1:${server.address().port}`,
+    userRequests: () => userRequests,
+    close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }),
+  };
+}

@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { access } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { fork } from "node:child_process";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const prod = process.env.PREVIEW_VERIFY_BUILD === "1";
+
+async function runNormalNext(workspace, backend, mode) {
+  const { allocatePreviewPort } = await import("../../scripts/dev-preview.mjs");
+  const { createPreviewEnvironment } = await import("./local-dev-preview/workspace.mjs");
+  const port = await allocatePreviewPort();
+  const origin = `http://127.0.0.1:${port}`;
+  const cliOptions = { hostname: "127.0.0.1", port, ...(mode === "dev" && { dev: true, webpack: true }) };
+  const normal = fork(fileURLToPath(new URL("./local-dev-preview/normal-next.mjs", import.meta.url)), [JSON.stringify(cliOptions)], {
+    cwd: workspace.directory, execArgv: [], stdio: ["ignore", "inherit", "inherit", "ipc"],
+    env: { ...createPreviewEnvironment(workspace, { app: origin, backend: backend.origin, publicKey: "normal-fixture-public", serviceKey: "normal-fixture-demo" }),
+      NODE_ENV: mode === "dev" ? "development" : "production" },
+  });
+  const exited = once(normal, "exit");
+  const close = async () => {
+    if (normal.connected) normal.disconnect();
+    if (!await Promise.race([exited.then(() => true), delay(5000, false, { ref: false })])) {
+      normal.kill();
+      await exited;
+    }
+    await assertListenerClosed(origin);
+  };
+  process.stdout.write(`Next normal (${mode}) PID ${normal.pid}, puerto ${port}; Auth anónimo ${backend.origin}; ${new Date().toISOString()}\n`);
+  try {
+    const ready = await Promise.race([once(normal, "message").then(([msg]) => msg === "ready"), exited.then(() => false), delay(110_000, false, { ref: false })]);
+    assert.ok(ready, "Next normal no quedó listo");
+    return { origin, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+async function assertListenerClosed(origin) {
+  await assert.rejects(fetch(`${origin}/`, { redirect: "manual", signal: AbortSignal.timeout(2000) }), (error) => error.cause?.code === "ECONNREFUSED");
+}
+
+async function assertNormalAccess(origin, cookie) {
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    await context.route("**/*", (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await context.routeWebSocket(/.*/, (socket) => socket.close());
+    const page = await context.newPage();
+    if (!cookie) {
+      await page.goto(origin);
+      await page.getByTestId("demo-banner").waitFor();
+      for (const path of ["/login", "/auth/error"]) {
+        assert.equal((await page.goto(origin + path)).status(), 200);
+        assert.equal(new URL(page.url()).pathname, path);
+      }
+    } else {
+      await context.addCookies([{ name: "sb-127-auth-token", value: cookie, url: origin }]);
+    }
+    for (const path of ["/trades", "/trades/new", "/trades/50000000-0000-4000-8000-000000000001/edit", "/import", "/avanzado", "/settings/members"]) {
+      await page.goto(origin + path);
+      assert.equal(new URL(page.url()).pathname, "/login");
+    }
+    for (const path of ["/api/v1/trades", "/api/v1/portfolio/members"]) {
+      const response = await fetch(origin + path, { redirect: "manual", headers: cookie ? { cookie: `sb-127-auth-token=${cookie}` } : {} });
+      assert.equal(response.status, 401);
+    }
+    const normalProbe = await fetch(`${origin}/__preview_ready`, { redirect: "manual" });
+    assert.ok([307, 404].includes(normalProbe.status));
+    assert.equal(normalProbe.headers.get("x-local-preview-instance"), null);
+  } finally {
+    await browser.close();
+  }
+}
+
+test("preview_arranque_explicito_loopback y preview_perfil_owner_dedicado", { timeout: 150_000 }, async () => {
+  const { startPreview } = await import("../../scripts/dev-preview.mjs");
+  const preview = await startPreview({ headless: false });
+  try {
+    assert.match(preview.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.match(preview.backend.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.notEqual(preview.origin, preview.backend.origin);
+    await preview.page.getByRole("button", { name: "Salir" }).waitFor();
+    await preview.page.getByText(/Cartera sintética · Propietario/i).waitFor({ timeout: 5000 }).catch((error) => {
+      throw new Error(`No se renderizó la cartera. Lecturas recibidas: ${[...preview.backend.requests].join(", ")}`, { cause: error });
+    });
+    const style = await preview.page.locator("head link[rel=stylesheet]").evaluateAll((links) => links.map((link) => link.href));
+    assert.ok(style.every((url) => new URL(url).origin === preview.origin));
+    const css = await Promise.all(style.map((url) => fetch(url, { redirect: "error" }).then((response) => response.text())));
+    assert.ok(css.some((text) => /src: ?local\(/.test(text)), "fuentes resueltas por respuestas locales");
+    const independent = await chromium.launch({ channel: "chrome" });
+    try {
+      const clean = await independent.newPage({ serviceWorkers: "block" });
+      await clean.context().route("**/*", (route) => new URL(route.request().url()).origin === preview.origin ? route.continue() : route.abort());
+      await clean.goto(`${preview.origin}/trades`);
+      assert.equal(new URL(clean.url()).pathname, "/login");
+    } finally {
+      await independent.close();
+    }
+  } finally {
+    await preview.close();
+  }
+  await assert.rejects(access(preview.workspace.temporary), { code: "ENOENT" });
+});
+
+test("preview_rechaza_acciones_fuera_de_alcance en HTTP y WebSocket del navegador", { timeout: 145_000 }, async () => {
+  const { startPreview } = await import("../../scripts/dev-preview.mjs");
+  let hits = 0;
+  const decoy = createServer((_, res) => { hits++; res.end("señuelo"); });
+  decoy.on("upgrade", (_, socket) => { hits++; socket.destroy(); });
+  decoy.listen(0, "127.0.0.1");
+  await once(decoy, "listening");
+  const other = `http://127.0.0.1:${decoy.address().port}`;
+  let preview;
+  try {
+    preview = await startPreview({ headless: true });
+    const tab = await preview.context.newPage();
+    await assert.rejects(tab.goto(other, { timeout: 10_000 }), /ERR_BLOCKED_BY_CLIENT|ERR_FAILED/);
+    await tab.close();
+    const wsTab = await preview.context.newPage();
+    await wsTab.evaluate((target) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("No se cerró el WebSocket señuelo")), 5000);
+      const socket = new WebSocket(target);
+      socket.onclose = () => { clearTimeout(timer); resolve(); };
+    }), other.replace(/^http/, "ws"));
+    assert.equal(hits, 0);
+    const { origin, backend } = preview;
+    for (const [method, path] of [["POST", "/api/v1/admin/sync/run"], ["POST", "/api/v1/admin/sync/benchmark-backfill"],
+      ["GET", "/auth/callback"], ["POST", "/api/v1/trades"]]) {
+      assert.equal((await fetch(origin + path, { method, headers: { cookie: `sb-127-auth-token=${backend.cookie}` } })).status, 403);
+    }
+    assert.ok(!backend.requests.has("POST /auth/v1/otp"));
+    for (const path of ["/auth/v1/otp", "/auth/v1/token", "/functions/v1/sync-prices", "/rest/v1/rpc/enqueue_market_sync"]) {
+      assert.equal((await fetch(backend.origin + path, { method: "POST" })).status, 403);
+    }
+    for (const path of ["/v8/finance/chart/SINT", "/v6/latest/USD"]) {
+      assert.equal((await fetch(backend.origin + path)).status, 403);
+    }
+  } finally {
+    await preview?.close();
+    await new Promise((resolve) => { decoy.close(resolve); decoy.closeAllConnections(); });
+  }
+});
+
+test("preview_cierra_ventana_o_interrupcion y preview_limpia_arranque_incompleto", { timeout: 150_000 }, async () => {
+  const unrelated = createServer((_, res) => res.end("otra instancia"));
+  unrelated.listen(0, "127.0.0.1");
+  await once(unrelated, "listening");
+  const other = `http://127.0.0.1:${unrelated.address().port}`;
+  try {
+    const fixture = fileURLToPath(new URL("./local-dev-preview/lifecycle-probe.mjs", import.meta.url));
+    // En Windows, la regresión de interrupción ejecuta el CLI real en ctrl-c-win32.ps1.
+    const actions = process.platform === "win32" ? ["failure", "window"] : ["failure", "window", "interrupt"];
+    for (const action of actions) {
+      const child = fork(fixture, [action], { stdio: ["ignore", "pipe", "inherit", "ipc"], execArgv: [] });
+      let logs = "";
+      child.stdout.on("data", (chunk) => { logs += chunk; process.stdout.write(chunk); });
+      const exited = once(child, "exit");
+      if (action === "failure") {
+        assert.deepEqual(await exited, [1, null]);
+        assert.match(logs, /Doble sintético/);
+        assert.match(logs, /puertos liberados y temporal eliminado/);
+        continue;
+      }
+      const [{ temporary }] = await Promise.race([once(child, "message"), exited.then(([code]) => { throw new Error(`Launcher salió antes de Chrome: ${code}`); })]);
+      if (action === "interrupt") child.send("interrumpir");
+      assert.deepEqual(await exited, [0, null]);
+      await assert.rejects(access(temporary), { code: "ENOENT" });
+    }
+    assert.equal(await (await fetch(other)).text(), "otra instancia");
+  } finally {
+    await new Promise((resolve) => { unrelated.close(resolve); unrelated.closeAllConnections(); });
+  }
+});
+
+test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { timeout: 240_000 }, async () => {
+  const { startPreview } = await import("../../scripts/dev-preview.mjs");
+  const preview = await startPreview({ headless: true });
+  const { page, origin, backend, browserOrigins } = preview;
+  const observed = new Set();
+  const failures = new Set();
+  page.on("pageerror", (error) => failures.add(error.message.slice(0, 180)));
+  page.on("console", (message) => {
+    if (message.type() === "error") failures.add(message.text().slice(0, 180));
+  });
+  page.on("requestfailed", (request) => failures.add(`${new URL(request.url()).pathname}: ${request.failure()?.errorText}`));
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/edit")) failures.add(`Navegación a ${url.pathname}`);
+  });
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    observed.add(url.origin);
+    if (response.status() >= 400) failures.add(`${url.pathname}: HTTP ${response.status()}`);
+  });
+  try {
+    const visit = async (path) => {
+      assert.equal((await page.goto(origin + path, { waitUntil: "load", timeout: 60_000 })).status(), 200);
+      assert.equal(new URL(page.url()).pathname, path);
+    };
+    await page.getByText(/264,00/).first().waitFor();
+    await visit("/avanzado");
+    await page.getByRole("heading", { name: "Rendimiento anual vs. S&P 500", exact: true }).waitFor();
+    await page.getByTestId("benchmark-chart").waitFor();
+    assert.ok(backend.requests.has("mercado BENCHMARK_HISTORY"));
+    assert.ok(backend.requests.has("mercado BENCHMARK"));
+    await page.getByText("SINT", { exact: true }).first().waitFor();
+    await visit("/trades");
+    await page.getByText("SINT", { exact: true }).first().waitFor();
+    const edit = page.getByRole("button", { name: "Editar", exact: true });
+    await edit.waitFor();
+    await visit("/trades/new");
+    await page.getByRole("heading", { name: "Nueva Operación", exact: true }).waitFor();
+    await page.locator('input[name="quantity"]').waitFor();
+    await page.goBack({ waitUntil: "load", timeout: 60_000 });
+    await page.waitForURL(`${origin}/trades`, { timeout: 60_000, waitUntil: "commit" });
+    await Promise.all([
+      page.waitForURL(`${origin}/trades/50000000-0000-4000-8000-000000000001/edit`, { timeout: 60_000, waitUntil: "commit" }),
+      edit.click(),
+    ]);
+    await page.getByRole("heading", { name: "Editar Operación", exact: true }).waitFor();
+    assert.equal(await page.locator('input[name="quantity"]').inputValue(), "2");
+    assert.equal(await page.locator('input[name="ticker"]').inputValue(), "SINT");
+    await visit("/import");
+    await page.getByRole("heading", { name: "Importar CSV", exact: true }).waitFor();
+    await page.getByRole("button", { name: /Trii/ }).click();
+    await page.locator('input[type="file"]').waitFor({ state: "attached" });
+    await page.getByRole("heading", { name: /Cargar archivo.*Trii/ }).waitFor();
+    await visit("/settings/members");
+    await page.getByText("owner@example.test", { exact: true }).waitFor();
+    await page.locator('form input[type="email"]').waitFor();
+    assert.deepEqual([...observed], [origin]);
+    assert.ok([...browserOrigins].every((dest) => dest === origin || dest === origin.replace(/^http/, "ws")));
+    assert.ok(browserOrigins.has(origin.replace(/^http/, "ws")), "HMR y canal de datos de Next usan exclusivamente su WebSocket local");
+    for (const call of ["GET /auth/v1/user", "POST /rest/v1/rpc/get_latest_market_prices", "GET /rest/v1/market_prices", "POST /rest/v1/rpc/list_portfolio_members"]) {
+      assert.ok(backend.requests.has(call), call);
+    }
+  } catch (error) {
+    const text = await page.locator("body").innerText({ timeout: 2000 }).catch(() => "sin DOM");
+    throw new Error(`Pantalla ${new URL(page.url()).pathname}: ${text.slice(0, 1500)}. Backend: ${[...backend.requests].join(", ")}. Navegador: ${[...failures].join(", ")}`, { cause: error });
+  } finally {
+    await preview.close();
+  }
+});
+
+test("preview_no_altera_acceso_normal y preview_entorno_y_caches_aislados con dos Next", { timeout: 300_000, skip: prod }, async () => {
+  const { startPreview } = await import("../../scripts/dev-preview.mjs");
+  const { createPreviewWorkspace } = await import("./local-dev-preview/workspace.mjs");
+  const { startAnonymousBackend } = await import("./local-dev-preview/normal.mjs");
+  const source = await createPreviewWorkspace(root);
+  const backend = await startAnonymousBackend();
+  let normal, preview;
+  try {
+    await writeFile(join(source.directory, ".env.local"), `NEXT_PUBLIC_PREVIEW_DECOY=http://127.0.0.1:9\n`);
+    normal = await runNormalNext(source, backend, "dev");
+    await assertNormalAccess(normal.origin);
+    const cache = join(source.directory, ".next", "dev", "preview-sentinel.txt");
+    await writeFile(cache, "solo Next normal");
+    preview = await startPreview({ projectRoot: source.directory, headless: true });
+    assert.notEqual(preview.origin, normal.origin);
+    await access(join(preview.workspace.directory, ".next", "dev"));
+    for (const path of [".env.local", ".next/dev/preview-sentinel.txt"]) {
+      await assert.rejects(access(join(preview.workspace.directory, path)), { code: "ENOENT" });
+    }
+    assert.equal(await readFile(cache, "utf8"), "solo Next normal");
+    await preview.close();
+    assert.equal((await fetch(`${normal.origin}/login`, { redirect: "manual" })).status, 200);
+  } finally {
+    try { await preview?.close(); } finally {
+      try { await normal?.close(); } finally { await backend.close(); await source.dispose(); }
+    }
+  }
+});
+
+test("preview_build_no_acepta_sesion_sintetica", { timeout: 300_000, skip: !prod }, async () => {
+  const { createPreviewWorkspace, createPreviewEnvironment } = await import("./local-dev-preview/workspace.mjs");
+  const { startAnonymousBackend } = await import("./local-dev-preview/normal.mjs");
+  const { startPreviewBackend } = await import("./local-dev-preview/backend.mjs");
+  const workspace = await createPreviewWorkspace(root);
+  const backend = await startAnonymousBackend();
+  const previewBackend = await startPreviewBackend();
+  let normal;
+  try {
+    // El build tipa los tests de src que importan esta fixture de XTB.
+    const fixtureDir = join("tests", "fixtures", "files");
+    const xtbFixture = join(fixtureDir, "xtb-cash-operations.ts");
+    await mkdir(join(workspace.directory, fixtureDir), { recursive: true });
+    await copyFile(join(root, xtbFixture), join(workspace.directory, xtbFixture));
+    const env = createPreviewEnvironment(workspace, { app: "http://127.0.0.1:49997", backend: backend.origin,
+      publicKey: "normal-fixture-public", serviceKey: "normal-fixture-demo" });
+    const build = fork(join(root, "node_modules", "next", "dist", "bin", "next"), ["build", "--webpack"], {
+      cwd: workspace.directory, env, execArgv: [], stdio: ["ignore", "inherit", "inherit", "ipc"],
+    });
+    process.stdout.write(`Build Next PID ${build.pid}; ${new Date().toISOString()}\n`);
+    assert.deepEqual(await once(build, "exit"), [0, null]);
+    normal = await runNormalNext(workspace, backend, "start");
+    await assertNormalAccess(normal.origin, previewBackend.cookie);
+    assert.ok(backend.userRequests() >= 2);
+  } finally {
+    try { await normal?.close(); } finally {
+      await Promise.all([backend.close(), previewBackend.close()]);
+      await workspace.dispose();
+    }
+  }
+});
