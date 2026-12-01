@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { verifyRequiredTests } from "./verify-report.mjs";
+import { verifyRequiredTests, verifyEmailPasswordSignInTests } from "./verify-report.mjs";
 
 const passed = (file, title) => ({ file: `tests/e2e/${file}.spec.ts`, title, tests: [{ status: "expected", results: [{ status: "passed" }] }] });
 
 function report() {
   return {
-    stats: { expected: 5, skipped: 0 },
+    stats: { expected: 5, skipped: 0, unexpected: 0, flaky: 0 },
     suites: [
       { suites: [{ specs: [
         passed("home", "la portada es pública y muestra el portafolio demo"),
@@ -42,4 +42,54 @@ test("rechaza reemplazar un caso obligatorio por otro que también pasa", () => 
   const specs = duplicate.suites[0].suites[0].specs;
   specs[0] = specs[1];
   assert.throws(() => verifyRequiredTests(duplicate), /prueba E2E obligatoria/);
+});
+
+function emailPasswordReport() {
+  const file = "email-password-sign-in";
+  return {
+    stats: { expected: 9, skipped: 0, unexpected: 0, flaky: 0 },
+    suites: [{ specs: [
+      passed(file, "entra con contraseña y el servidor y API ven la cuenta"),
+      passed(file, "el enlace mágico conserva el registro y acceso existentes"),
+      passed(file, "la recuperación de un correo inexistente no crea una cuenta"),
+      passed(file, "el correo vuelve al callback de recuperación y la Site URL conserva solo el flujo ordinario"),
+      passed(file, "un formulario anterior no puede modificar otra cuenta o sesión"),
+      passed(file, "establece y reemplaza una contraseña conservando identidad y permisos"),
+      passed(file, "ofrece otro enlace si está vencido, reutilizado o se abre en otro navegador"),
+      passed(file, "mantiene portada demo y protección web y API después de salir"),
+      passed(file, "los formularios móviles funcionan con teclado y envían contraseñas solo por POST"),
+    ] }],
+  };
+}
+
+test("acepta los nueve casos de contraseña y distingue los reportes de ambos modos", () => {
+  assert.equal(verifyEmailPasswordSignInTests(emailPasswordReport()), 9);
+  assert.throws(() => verifyEmailPasswordSignInTests(report()), /prueba E2E obligatoria/);
+  assert.throws(() => verifyRequiredTests(emailPasswordReport()), /prueba E2E obligatoria/);
+});
+
+test("el modo de contraseña rechaza un caso ausente, repetido, omitido, fallido o reintentado", () => {
+  const mutations = [
+    (specs) => specs.pop(),
+    (specs) => specs.push(specs[0]),
+    (specs) => { specs[0].tests[0].status = "skipped"; },
+    (specs) => { specs[0].tests[0].results[0].status = "failed"; },
+    (specs) => { specs[0].tests[0].results.push({ status: "passed" }); },
+  ];
+  for (const mutate of mutations) {
+    const invalid = emailPasswordReport();
+    mutate(invalid.suites[0].specs);
+    assert.throws(() => verifyEmailPasswordSignInTests(invalid), /resultados? E2E obligatorios?|prueba E2E obligatoria/);
+  }
+});
+
+test("el modo de contraseña rechaza errores globales y totales incompatibles", () => {
+  for (const field of ["skipped", "unexpected", "flaky"]) {
+    const invalid = emailPasswordReport();
+    invalid.stats[field] = 1;
+    assert.throws(() => verifyEmailPasswordSignInTests(invalid), /resultados E2E obligatorios/);
+  }
+  const invalid = emailPasswordReport();
+  invalid.errors = [{ message: "fallo global" }];
+  assert.throws(() => verifyEmailPasswordSignInTests(invalid), /resultados E2E obligatorios/);
 });

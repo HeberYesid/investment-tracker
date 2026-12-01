@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyRequiredTests } from "./verify-report.mjs";
+import { verifyEmailPasswordSignInTests, verifyRequiredTests } from "./verify-report.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const project = `it-ci-${randomUUID().slice(0, 12)}`;
@@ -12,11 +12,15 @@ const site = "http://localhost:3100";
 const portBase = Number(process.env.CI_E2E_SUPABASE_PORT_BASE ?? "55420");
 const api = `http://127.0.0.1:${portBase + 1}`;
 const mailbox = `http://127.0.0.1:${portBase + 4}`;
+const recoveryCallback = `${site}/auth/callback?flow=recovery`;
+const pilotSpecs = ["tests/e2e/home.spec.ts", "tests/e2e/csv-import.spec.ts"];
+const emailPasswordSpecs = ["tests/e2e/email-password-sign-in.spec.ts"];
 const env = { ...process.env, CI: "true", NEXT_TELEMETRY_DISABLED: "1" };
 for (const key of Object.keys(env)) {
   if (/^(SUPABASE_|NEXT_PUBLIC_)/i.test(key)) delete env[key];
 }
 delete env.FEE_E2E_LOCALHOST;
+delete env.CI_E2E_EMAIL_PASSWORD_DB_CONTAINER;
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -62,7 +66,7 @@ async function healthy(url) {
   if (!response.ok) throw new Error(`Servicio de prueba no disponible (${response.status}).`);
 }
 
-function reportE2eFailure(reportFile) {
+function reportE2eFailure(reportFile, specs) {
   if (!existsSync(reportFile)) return;
   try {
     const { stats, suites } = JSON.parse(readFileSync(reportFile, "utf8"));
@@ -74,7 +78,7 @@ function reportE2eFailure(reportFile) {
           for (const result of test.results ?? []) {
             const line = result.error?.location?.line ?? spec.line;
             const file = spec.file.split(/[\\/]/).at(-1);
-            if (["home.spec.ts", "csv-import.spec.ts"].includes(file) && Number.isInteger(line)) {
+            if (specs.includes(`tests/e2e/${file}`) && Number.isInteger(line)) {
               console.error(`Prueba fallida: tests/e2e/${file}:${line}.`);
             }
           }
@@ -107,10 +111,16 @@ function assertMigrationHistory(container, files) {
   if (applied.replace(/\r\n/g, "\n") !== expected) throw new Error("El historial del stack efímero no coincide con las migraciones esperadas.");
 }
 
-const prepareOnly = process.argv.slice(2).join(" ") === "--prepare-only";
+const args = process.argv.slice(2);
+const prepareOnly = args.length === 1 && args[0] === "--prepare-only";
+const emailPassword = args.length === 1 && args[0] === "--email-password-sign-in";
+const specs = emailPassword ? emailPasswordSpecs : pilotSpecs;
 let workdir;
 let started = false;
 try {
+  if (args.length && !prepareOnly && !emailPassword) {
+    throw new Error("Uso: node scripts/ci-e2e/run.mjs [--prepare-only | --email-password-sign-in]");
+  }
   if (!Number.isInteger(portBase) || portBase < 1024 || portBase > 65531 || (portBase <= 3100 && portBase + 4 >= 3100)) {
     throw new Error("CI_E2E_SUPABASE_PORT_BASE no define un bloque de puertos válido.");
   }
@@ -142,11 +152,22 @@ try {
   const config = readFileSync(join(root, "supabase", "config.toml"), "utf8");
   const seedSetting = /(\[db\.seed\]\r?\n)enabled = true\b/;
   if (!seedSetting.test(config)) throw new Error("No se pudo desactivar el seed automático del stack temporal.");
-  writeFileSync(join(configDir, "config.toml"), config
+  let stackConfig = config
     .replace(/^project_id = .*$/m, `project_id = "${project}"`)
     .replace(seedSetting, "$1enabled = false")
     .replaceAll("http://127.0.0.1:3100", site)
-    .replace(/^(port|shadow_port) = (5542[0124])(\r?)$/gm, (_, key, port, cr) => `${key} = ${portBase + Number(port) - 55420}${cr}`));
+    .replace(/^(port|shadow_port) = (5542[0124])(\r?)$/gm, (_, key, port, cr) => `${key} = ${portBase + Number(port) - 55420}${cr}`);
+  if (emailPassword) {
+    const allowlist = `additional_redirect_urls = ["${site}/auth/callback**"]`;
+    const authLines = stackConfig.split(/^\[/m).find((section) => section.startsWith("auth]"))?.split(/\r?\n/);
+    if (!authLines?.includes(allowlist) || !authLines.includes(`site_url = "${site}"`) ||
+        !/^\[auth\.email\]\r?\n/m.test(stackConfig)) {
+      throw new Error("La configuración temporal de Auth no admite el destino de recuperación.");
+    }
+    stackConfig = stackConfig.replace(allowlist, `additional_redirect_urls = ["${site}/auth/callback**", "${recoveryCallback}"]`)
+      .replace(/^(\[auth\.email\])(\r?\n)/m, '$1$2max_frequency = "1ms"$2');
+  }
+  writeFileSync(join(configDir, "config.toml"), stackConfig);
   console.log(`${new Date().toISOString()} · Supabase efímero ${project} · puertos ${portBase + 1}, ${portBase + 2}, ${portBase + 4}`);
   started = true;
   run("supabase", ["start", "--workdir", workdir, "-x", "storage-api,imgproxy,postgres-meta,supavisor", "-o", "json"], {
@@ -190,22 +211,30 @@ try {
       NEXT_PUBLIC_SITE_URL: site,
       CI_E2E_APP_HOST: "localhost",
       CI_E2E_MAIL_URL: mailbox,
-      PLAYWRIGHT_JSON_OUTPUT_FILE: join(workdir, "playwright.json"),
+      PLAYWRIGHT_JSON_OUTPUT_FILE: join(workdir, emailPassword ? "playwright-email-password-sign-in.json" : "playwright.json"),
     });
+    if (emailPassword) {
+      env.AUTH_RECOVERY_SECRET = randomBytes(32).toString("hex");
+      env.CI_E2E_EMAIL_PASSWORD_DB_CONTAINER = dbContainer;
+    }
     run("pnpm", ["build"], { timeout: 240_000 });
     try {
-      run("pnpm", ["test:e2e", "tests/e2e/home.spec.ts", "tests/e2e/csv-import.spec.ts", "--reporter=json"], { capture: true, timeout: 240_000 });
+      run("pnpm", ["test:e2e", ...specs, "--reporter=json"], { capture: true, timeout: 240_000 });
     } catch (error) {
-      reportE2eFailure(env.PLAYWRIGHT_JSON_OUTPUT_FILE);
+      reportE2eFailure(env.PLAYWRIGHT_JSON_OUTPUT_FILE, specs);
       throw error;
     }
-    verifyRequiredTests(JSON.parse(readFileSync(env.PLAYWRIGHT_JSON_OUTPUT_FILE, "utf8")));
-    console.log("E2E: 5 pruebas obligatorias aprobadas; ninguna omitida.");
+    const report = JSON.parse(readFileSync(env.PLAYWRIGHT_JSON_OUTPUT_FILE, "utf8"));
+    const passed = emailPassword ? verifyEmailPasswordSignInTests(report) : verifyRequiredTests(report);
+    console.log(`E2E: ${passed} pruebas obligatorias aprobadas; ninguna omitida.`);
   }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
 } finally {
+  if (emailPassword && env.PLAYWRIGHT_JSON_OUTPUT_FILE && workdir) {
+    rmSync(join(workdir, "playwright-email-password-sign-in.json"), { force: true });
+  }
   let stopped = !started;
   if (started) {
     try {
