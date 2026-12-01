@@ -7,17 +7,17 @@ import { authLinkClass } from "@/features/auth/auth-styles";
 const authInputClass = "mt-2 block min-h-12 w-full rounded-2xl border-0 bg-surface-soft px-4 py-3 text-base text-text-primary ring-1 ring-border-subtle focus:outline-none focus:ring-2 focus:ring-focus-ring";
 const authLabelClass = "block text-sm font-semibold text-text-secondary";
 
-export function EmailField({ signIn = false }: { signIn?: boolean }) {
+export function EmailField({ credential = false, id = "email" }: { credential?: boolean; id?: string }) {
   return (
     <div>
-      <label htmlFor="email" className={authLabelClass}>{authStrings.login.emailLabel}</label>
+      <label htmlFor={id} className={authLabelClass}>{authStrings.login.emailLabel}</label>
       <input
-        id="email"
+        id={id}
         name="email"
         type="email"
-        autoComplete={signIn ? "username" : "email"}
+        autoComplete={credential ? "username" : "email"}
         inputMode="email"
-        enterKeyHint={signIn ? "next" : "send"}
+        enterKeyHint={credential ? "next" : "send"}
         spellCheck={false}
         required
         maxLength={254}

@@ -10,7 +10,7 @@ export const emailSchema = z
 
 export const passwordSchema = z.string().min(1, authStrings.fields.passwordRequired);
 
-export const signInSchema = z.object({
+export const credentialsSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   next: z.string().optional(),

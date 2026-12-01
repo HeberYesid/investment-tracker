@@ -22,7 +22,7 @@ export async function proxy(request: NextRequest) {
         { status: 429, headers: rateLimitHeaders(result) },
       );
     }
-    const response = pathname === "/api/v1/auth/recovery/update"
+    const response = pathname === "/api/v1/auth/signup" || pathname === "/api/v1/auth/recovery/update"
       ? NextResponse.next()
       : await updateSession(request);
     for (const [key, value] of Object.entries(rateLimitHeaders(result))) {

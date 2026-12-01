@@ -75,7 +75,7 @@ export function LoginForm() {
 
   return (
     <form action={signInPath} method="post" onSubmit={handleSignIn} className={`${authCardClass} space-y-4`}>
-      <EmailField signIn />
+      <EmailField credential />
       <PasswordField label={authStrings.login.passwordLabel} autoComplete="current-password" />
       <Button type="submit" className="min-h-12 w-full aria-disabled:opacity-50" aria-disabled={pending !== null}>
         {pending === "password" ? authStrings.login.signingIn : authStrings.login.passwordSubmit}
@@ -91,7 +91,12 @@ export function LoginForm() {
       >
         {pending === "magic" ? authStrings.login.submitting : authStrings.login.submit}
       </Button>
-      <Link href="/auth/recovery" className={authLinkClass}>{authStrings.recovery.link}</Link>
+      <div className="flex flex-wrap gap-x-6">
+        <Link href="/auth/recovery" className={authLinkClass}>{authStrings.recovery.link}</Link>
+        <Link href={{ pathname: "/auth/signup", query: next === "/" ? undefined : { next } }} className={authLinkClass}>
+          {authStrings.signup.submit}
+        </Link>
+      </div>
       {magicSent && <h2 className="font-semibold text-text-primary">{authStrings.login.successTitle}</h2>}
       <AuthFeedback error={error} message={magicSent ? authStrings.login.successBody : undefined} />
     </form>

@@ -47,9 +47,10 @@ test("rechaza reemplazar un caso obligatorio por otro que también pasa", () => 
 function emailPasswordReport() {
   const file = "email-password-sign-in";
   return {
-    stats: { expected: 9, skipped: 0, unexpected: 0, flaky: 0 },
+    stats: { expected: 10, skipped: 0, unexpected: 0, flaky: 0 },
     suites: [{ specs: [
       passed(file, "entra con contraseña y el servidor y API ven la cuenta"),
+      passed(file, "crea una cuenta con contraseña y conserva sus credenciales al repetir el registro"),
       passed(file, "el enlace mágico conserva el registro y acceso existentes"),
       passed(file, "la recuperación de un correo inexistente no crea una cuenta"),
       passed(file, "el correo vuelve al callback de recuperación y la Site URL conserva solo el flujo ordinario"),
@@ -62,8 +63,8 @@ function emailPasswordReport() {
   };
 }
 
-test("acepta los nueve casos de contraseña y distingue los reportes de ambos modos", () => {
-  assert.equal(verifyEmailPasswordSignInTests(emailPasswordReport()), 9);
+test("acepta los diez casos de contraseña y distingue los reportes de ambos modos", () => {
+  assert.equal(verifyEmailPasswordSignInTests(emailPasswordReport()), 10);
   assert.throws(() => verifyEmailPasswordSignInTests(report()), /prueba E2E obligatoria/);
   assert.throws(() => verifyRequiredTests(emailPasswordReport()), /prueba E2E obligatoria/);
 });

@@ -4,14 +4,14 @@ import { badRequest, forbidden, serverError, unauthorized } from "@/lib/api/erro
 import { authStrings } from "@/lib/i18n/auth";
 import { safeRedirectPath } from "@/lib/supabase/auth-redirect";
 import { createResponseAuthClient, isSameAuthOrigin, privateAuthResponse } from "@/lib/supabase/auth-response";
-import { signInSchema } from "@/lib/validations/auth";
+import { credentialsSchema } from "@/lib/validations/auth";
 
 export async function POST(request: NextRequest) {
   if (!isSameAuthOrigin(request)) {
     return privateAuthResponse(forbidden(authStrings.request.invalidOrigin));
   }
 
-  const parsed = signInSchema.safeParse(await request.json().catch(() => null));
+  const parsed = credentialsSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return privateAuthResponse(badRequest(authStrings.request.invalidBody));
 
   const { email, password, next } = parsed.data;
