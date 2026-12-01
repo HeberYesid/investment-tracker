@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { authCardClass, authLinkClass, authMainClass } from "@/features/auth/auth-styles";
 import { authStrings } from "@/lib/i18n/auth";
 
 type SearchParams = { reason?: string };
@@ -19,18 +20,16 @@ export default async function AuthErrorPage({
       : authStrings.error.generic;
 
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
-      <div className="rounded-3xl bg-surface p-6 shadow-sm ring-1 ring-border-subtle">
+    <main className={authMainClass}>
+      <div className={authCardClass}>
         <h1 className="text-xl font-bold text-text-primary">
           {authStrings.error.title}
         </h1>
         <p className="mt-3 text-sm text-text-secondary">{message}</p>
-        <Link
-          href="/login"
-          className="mt-4 inline-block text-sm font-semibold text-text-primary underline"
-        >
-          {authStrings.error.backToLogin}
-        </Link>
+        <div className="mt-2 flex flex-col items-start">
+          <Link href="/auth/recovery" className={authLinkClass}>{authStrings.recovery.retry}</Link>
+          <Link href="/login" className={authLinkClass}>{authStrings.error.backToLogin}</Link>
+        </div>
       </div>
     </main>
   );

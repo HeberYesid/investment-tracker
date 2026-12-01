@@ -1,127 +1,99 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useState, type FormEvent } from "react";
+
 import { Button } from "@/components/ui/button";
+import { AuthFeedback, EmailField, PasswordField } from "@/features/auth/auth-fields";
+import { AuthPostError, navigateAfterAuth, postAuth } from "@/features/auth/auth-post";
+import { authCardClass, authLinkClass } from "@/features/auth/auth-styles";
+import { authStrings } from "@/lib/i18n/auth";
+import { safeRedirectPath } from "@/lib/supabase/auth-redirect";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { emailSchema } from "@/lib/validations/auth";
-import { authStrings } from "@/lib/i18n/auth";
 
-type Status =
-  | { kind: "idle" }
-  | { kind: "error"; message: string }
-  | { kind: "success" };
+const signInPath = "/api/v1/auth/signin";
 
 export function LoginForm() {
-  const searchParams = useSearchParams();
-  const next = searchParams.get("next") ?? "/";
-  const [email, setEmail] = useState("");
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const destinations = useSearchParams().getAll("next");
+  const next = safeRedirectPath(destinations.length === 1 ? destinations[0] : null);
+  const [pending, setPending] = useState<"password" | "magic" | null>(null);
+  const [error, setError] = useState<string>();
+  const [magicSent, setMagicSent] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = emailSchema.safeParse(email);
-    if (!parsed.success) {
-      setStatus({
-        kind: "error",
-        message: parsed.error.issues[0]?.message ?? authStrings.login.genericError,
-      });
-      return;
-    }
-
-    setIsSubmitting(true);
-    setStatus({ kind: "idle" });
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    setPending("password");
+    setError(undefined);
+    setMagicSent(false);
     try {
-      const supabase = createBrowserSupabaseClient();
-      const siteUrl =
-        process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin;
-      const { error } = await supabase.auth.signInWithOtp({
-        email: parsed.data,
-        options: {
-          emailRedirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(next)}`,
-        },
-      });
-      if (error) {
-        setStatus({ kind: "error", message: error.message });
-        return;
-      }
-      setStatus({ kind: "success" });
-    } catch {
-      setStatus({ kind: "error", message: authStrings.login.genericError });
+      const result = await postAuth(signInPath, {
+        email: data.get("email"), password: data.get("password"), next,
+      }, authStrings.login.signInError);
+      navigateAfterAuth(result.next);
+    } catch (failure) {
+      setError(failure instanceof AuthPostError ? failure.message : authStrings.login.signInError);
     } finally {
-      setIsSubmitting(false);
+      setPending(null);
     }
   }
 
-  if (status.kind === "success") {
-    return (
-      <div
-        className="rounded-3xl bg-surface p-6 shadow-sm ring-1 ring-border-subtle"
-        role="status"
-      >
-        <h2 className="text-lg font-semibold text-text-primary">
-          {authStrings.login.successTitle}
-        </h2>
-        <p className="mt-2 text-sm text-text-secondary">
-          {authStrings.login.successBody}
-        </p>
-        <button
-          type="button"
-          className="mt-4 text-sm font-semibold text-text-primary underline"
-          onClick={() => {
-            setStatus({ kind: "idle" });
-            setEmail("");
-          }}
-        >
-          {authStrings.login.backToLogin}
-        </button>
-      </div>
-    );
+  async function handleMagicLink(form: HTMLFormElement) {
+    if (pending) return;
+    const parsed = emailSchema.safeParse(new FormData(form).get("email"));
+    setMagicSent(false);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? authStrings.login.genericError);
+      form.querySelector("input")?.focus();
+      return;
+    }
+    setError(undefined);
+    setPending("magic");
+    try {
+      const supabase = createBrowserSupabaseClient();
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+      const callback = new URL("/auth/callback", siteUrl);
+      callback.searchParams.set("next", next);
+      const { error } = await supabase.auth.signInWithOtp({
+        email: parsed.data,
+        options: { emailRedirectTo: callback.href },
+      });
+      if (error && (!error.status || error.status === 429 || error.status >= 500)) {
+        setError(authStrings.login.genericError);
+      } else {
+        setMagicSent(true);
+      }
+    } catch {
+      setError(authStrings.login.genericError);
+    } finally {
+      setPending(null);
+    }
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-3xl bg-surface p-6 shadow-sm ring-1 ring-border-subtle"
-      noValidate
-    >
-      <label
-        htmlFor="email"
-        className="block text-sm font-semibold text-text-secondary"
-      >
-        {authStrings.login.emailLabel}
-      </label>
-      <input
-        id="email"
-        name="email"
-        type="email"
-        autoComplete="email"
-        inputMode="email"
-        required
-        placeholder={authStrings.login.emailPlaceholder}
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
-        disabled={isSubmitting}
-        className="mt-2 block w-full rounded-2xl border-0 bg-surface-soft px-4 py-3 text-base text-text-primary ring-1 ring-border-subtle placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-focus-ring disabled:opacity-60"
-      />
-      {status.kind === "error" ? (
-        <p
-          role="alert"
-          className="mt-3 text-sm font-medium text-rose-600 dark:text-rose-400"
-        >
-          {status.message}
-        </p>
-      ) : null}
-      <Button
-        type="submit"
-        className="mt-4 w-full"
-        disabled={isSubmitting}
-      >
-        {isSubmitting
-          ? authStrings.login.submitting
-          : authStrings.login.submit}
+    <form action={signInPath} method="post" onSubmit={handleSignIn} className={`${authCardClass} space-y-4`}>
+      <EmailField signIn />
+      <PasswordField label={authStrings.login.passwordLabel} autoComplete="current-password" />
+      <Button type="submit" className="min-h-12 w-full aria-disabled:opacity-50" aria-disabled={pending !== null}>
+        {pending === "password" ? authStrings.login.signingIn : authStrings.login.passwordSubmit}
       </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        className="min-h-12 w-full aria-disabled:opacity-50"
+        aria-disabled={pending !== null}
+        onClick={(event) => {
+          if (event.currentTarget.form) void handleMagicLink(event.currentTarget.form);
+        }}
+      >
+        {pending === "magic" ? authStrings.login.submitting : authStrings.login.submit}
+      </Button>
+      <Link href="/auth/recovery" className={authLinkClass}>{authStrings.recovery.link}</Link>
+      {magicSent && <h2 className="font-semibold text-text-primary">{authStrings.login.successTitle}</h2>}
+      <AuthFeedback error={error} message={magicSent ? authStrings.login.successBody : undefined} />
     </form>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 let mockExchangeResult: { error: null | { message: string } } = {
   error: null,
@@ -135,5 +135,23 @@ describe("GET /auth/callback", () => {
 
     const location = response.headers.get("location");
     expect(location).toBe(`https://test.example.com${expected}`);
+  });
+
+  it("conserva ruta y consulta y rechaza destinos ambiguos", async () => {
+    const origin = "http://localhost:3100";
+    const valid = "/trades?filter=%2F%5C%23&source=https%3A%2F%2Fexample.com";
+    for (const [inputs, expected] of [
+      [[valid], valid],
+      [[], "/"],
+      [["/trades", "/import"], "/"],
+      ...["https://example.com", "/\\example.com", "/%2fexample.com", "/%255cexample.com",
+        "/a/../b", "/a/.%2e/b", "/a/%252e%252e/b", "/a/%00", "/a/%250a", "/a\t", "/a#b"]
+        .map((input) => [[input], "/"] as const),
+    ] as const) {
+      const url = new URL("/auth/callback?code=valid-code", origin);
+      for (const input of inputs) url.searchParams.append("next", input);
+      const response = await GET(new NextRequest(url));
+      expect(response.headers.get("location"), JSON.stringify(inputs)).toBe(`${origin}${expected}`);
+    }
   });
 });

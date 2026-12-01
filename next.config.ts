@@ -38,6 +38,13 @@ const nextConfig: NextConfig = {
         source: "/((?!_next/static|_next/image|favicon.ico).*)",
         headers: securityHeaders,
       },
+      {
+        source: "/auth/recovery/update",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
     ];
   },
 };
