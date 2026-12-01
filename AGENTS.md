@@ -118,3 +118,13 @@ Antes de terminar:
 1. El revisor ejecuta `node init-full.mjs` para el cierre; si no se exige revisor, lo ejecuta quien cierra. El líder comprueba el resultado para la misma versión que va a cerrar, sin repetir el comando ni ejecutar `pnpm test:run` por separado en ese cierre. Si falta evidencia, falla el chequeo o cambian los archivos verificados, no cierres hasta que se obtenga un resultado válido. Consulta la [guía de verificación](docs/verification.md#verificación-final-antes-de-marcar-una-feature-como-done).
 2. Marca solo la feature asignada como `done` en `feature_list.json`, una vez que hayan pasado las verificaciones aplicables y se haya aprobado la revisión correspondiente.
 3. Si la feature queda pendiente, actualiza su punto de reanudación. Si se cierra, añade un resumen breve con enlaces a la evidencia al final de `progress/history.md`, sin reescribir entradas previas ni borrar contexto de otros trabajos.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

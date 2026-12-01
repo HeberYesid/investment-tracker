@@ -1,7 +1,7 @@
 ---
 description: Run a security review against the working tree, focused on OWASP Top 10, secrets, and unsafe dependencies
 agent: general
-subtask: true
+subagent: true
 ---
 
 # Security Scan

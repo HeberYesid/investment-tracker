@@ -10,7 +10,7 @@ Archive a completed change in the experimental workflow.
 
 1. **If no change name provided, prompt for selection**
 
-   Run `openspec list --json` to get available changes. Use the **AskUserQuestion tool** to let the user select.
+   Run `openspec list --json` to get available changes. Use `question` to let the user select.
 
    Show only active changes (not already archived).
    Include the schema used for each change if available.
@@ -59,7 +59,7 @@ Archive a completed change in the experimental workflow.
    - If changes needed: "Sync now (recommended)", "Archive without syncing"
    - If already synced: "Archive now", "Sync anyway", "Cancel"
 
-   If user chooses sync, use Task tool (subagent_type: "general-purpose", prompt: "Use Skill tool to invoke openspec-sync-specs for change '<name>'. Delta spec analysis: <include the analyzed delta spec summary>"). Proceed to archive regardless of choice.
+   If the user chooses sync, use `subagent` with agent `general`. Ask it to load the `openspec-sync-specs` skill for change `<name>` and include the delta spec analysis. Wait for its result before proceeding to archive. If the user chooses Cancel, stop.
 
 5. **Perform the archive**
 

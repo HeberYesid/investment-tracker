@@ -1,7 +1,7 @@
 ---
 description: Multi-perspective PR review — correctness, types, security, tests, simplicity
 agent: general
-subtask: true
+subagent: true
 ---
 
 # Review PR

@@ -1,8 +1,7 @@
 ---
-name: spec-author
 description: Redactor de specs. Crea la carpeta openspec/changes/<feature>/ con proposal.md (EARS), design.md y tasks.md. Cambia el status a spec_ready.
 agent: general
-subtask: true
+subagent: true
 ---
 
 # Agente Spec Author

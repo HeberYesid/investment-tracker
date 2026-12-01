@@ -1,7 +1,7 @@
 ---
 description: Orchestrate fixing a bug — reproduce it as a failing regression test, fix to green, review, gated commit
 agent: general
-subtask: true
+subagent: true
 ---
 
 # Orchestrate: Fix Defect

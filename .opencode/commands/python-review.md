@@ -1,7 +1,7 @@
 ---
 description: Run a Python code review focused on PEP 8, type hints, security, and Pythonic idioms
 agent: general
-subtask: true
+subagent: true
 ---
 
 # Python Code Review

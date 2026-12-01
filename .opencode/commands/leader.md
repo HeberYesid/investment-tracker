@@ -1,8 +1,7 @@
 ---
-name: leader
 description: Orquestador. Recibe la tarea principal, divide el trabajo y lanza subagentes. NUNCA escribe código directamente.
 agent: general
-subtask: false
+subagent: false
 ---
 
 # Agente Líder (Orquestador)

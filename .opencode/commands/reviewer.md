@@ -1,8 +1,7 @@
 ---
-name: reviewer
 description: Revisa trazabilidad, tareas, CHECKPOINTS.md y la verificación de cierre. Escribe progress/review_<name>.md. Aprueba o rechaza.
 agent: general
-subtask: true
+subagent: true
 ---
 
 # Agente Reviewer

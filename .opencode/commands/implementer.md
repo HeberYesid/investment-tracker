@@ -1,8 +1,7 @@
 ---
-name: implementer
-description: Implementador. Ejecuta tasks.md tarea por tarea (TDD: test primero → verde). Marca [x] al completar. Documenta trazabilidad R<n> → test en progress/impl_<name>.md.
+description: "Implementador. Ejecuta tasks.md tarea por tarea (TDD: test primero → verde). Marca [x] al completar. Documenta trazabilidad R<n> → test en progress/impl_<name>.md."
 agent: general
-subtask: true
+subagent: true
 ---
 
 # Agente Implementer

@@ -1,7 +1,7 @@
 ---
 description: Orchestrate altering an existing, working feature to new desired behavior — spec-driven via spec-author → implementer → reviewer
 agent: general
-subtask: true
+subagent: true
 ---
 
 # Orchestrate: Change Feature
