@@ -55,3 +55,8 @@
 
 - Añadido el resumen del último mes completo al dashboard privado: valoración de posiciones en USD, cambio de valor y actividad registrada. Sin alertas, correos ni migraciones.
 - Revisión independiente aprobada; `node init-full.mjs` pasó y Chromium aprobó 8/8 contra el build y Supabase locales. Se cerraron los procesos de prueba; no se desplegó. [Evidencia y trazabilidad](impl_monthly-portfolio-summary.md#evidencia-de-implementación).
+
+<!-- SESIÓN: 2026-12-01 | Feature: email-password-sign-in | Agente: opencode | Resultado: done -->
+
+- Añadidos el acceso por contraseña y su configuración o recuperación por correo. Ambos métodos conservan la identidad, el portafolio y los permisos de la cuenta. El cambio de contraseña exige un permiso vinculado a la sesión y al intento verificados.
+- 11/11 tareas completadas; revisión independiente y `node init-full.mjs` aprobados. Playwright: 9/9 de autenticación y 5/5 del piloto contra el build, Supabase y Mailpit efímeros. La configuración hospedada y el gestor de contraseñas siguen sin verificarse. [Evidencia y trazabilidad](impl_email-password-sign-in.md#evidencia-local--2026-12-01).

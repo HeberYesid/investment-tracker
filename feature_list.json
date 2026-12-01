@@ -216,6 +216,20 @@
       ],
       "sdd": true,
       "status": "cancelled"
+    },
+    {
+      "id": 20,
+      "name": "email-password-sign-in",
+      "title": "Inicio de sesión con correo y contraseña",
+      "description": "Añadir contraseña en /login y permitir configurarla o recuperarla al verificar el correo, usando la cuenta existente de Supabase Auth.",
+      "acceptance": [
+        "Acceso por contraseña primero y enlace mágico visible; errores en español, teclado, autocompletado y móvil (R1, R4, R10, R12)",
+        "Sesión visible en servidor y API con la misma identidad, portafolio y roles; destino interno seguro, portada demo pública y rutas privadas protegidas (R2–R3, R9, R11)",
+        "Solicitud indistinguible sin alta; cambio solo con recuperación verificada de la cuenta y sesión correspondientes; reintento para enlaces vencidos o usados (R5–R8)",
+        "Comprobación con Supabase y Mailpit efímeros y Playwright, incluido el acceso vigente por enlace mágico (R1–R12)"
+      ],
+      "sdd": true,
+      "status": "done"
     }
   ]
 }
