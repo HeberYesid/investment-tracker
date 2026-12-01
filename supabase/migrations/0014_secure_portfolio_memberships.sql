@@ -1,3 +1,4 @@
+BEGIN;
 -- 0014_secure_portfolio_memberships.sql
 
 create or replace function public.list_my_portfolio_memberships()
@@ -313,3 +314,5 @@ begin
   end if;
 end;
 $$;
+
+COMMIT;
