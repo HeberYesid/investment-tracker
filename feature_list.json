@@ -244,6 +244,19 @@
       ],
       "sdd": true,
       "status": "done"
+    },
+    {
+      "id": 22,
+      "name": "annual-portfolio-benchmark",
+      "title": "Comparación anual del portafolio con S&P 500 y Nasdaq-100",
+      "description": "Una sola tabla en Avanzado para comparar rendimientos del portafolio activo y de ambos índices en USD con los mismos cierres.",
+      "acceptance": [
+        "Una fila por año, con el inicio parcial y el último corte común del año vigente visibles cuando se pueden verificar (R1–R3)",
+        "Con datos sintéticos locales, compras a precio plano sin costes dan 0 %; dividendos y comisiones se contabilizan una vez; ambos índices son de retorno total bruto (R4–R6)",
+        "No disponible cuando falte una base verificable, incluida la ejecución normal sin fuente real integrada; acceso privado y contratos existentes preservados (R7–R10)"
+      ],
+      "sdd": true,
+      "status": "done"
     }
   ]
 }

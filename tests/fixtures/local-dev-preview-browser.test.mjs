@@ -208,11 +208,10 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     };
     await page.getByText(/264,00/).first().waitFor();
     await visit("/avanzado");
-    await page.getByRole("heading", { name: "Rendimiento anual vs. S&P 500", exact: true }).waitFor();
-    await page.getByTestId("benchmark-chart").waitFor();
-    assert.ok(backend.requests.has("mercado BENCHMARK_HISTORY"));
-    assert.ok(backend.requests.has("mercado BENCHMARK"));
-    await page.getByText("SINT", { exact: true }).first().waitFor();
+    const table = page.getByRole("table", { name: "Rendimiento anual en USD" });
+    await table.locator("tbody tr td:first-of-type").filter({ hasText: /^0\s*%$/ }).first().waitFor();
+    assert.deepEqual(await table.getByRole("columnheader").allTextContents(), ["Año", "Mi portafolio", "S&P 500", "Nasdaq-100"]);
+    assert.ok(backend.requests.has("GET /fixtures/annual-history"));
     await visit("/trades");
     await page.getByText("SINT", { exact: true }).first().waitFor();
     const edit = page.getByRole("button", { name: "Editar", exact: true });

@@ -2,14 +2,12 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "playwright/test";
 import { getImportLabels } from "../../src/lib/i18n/imports";
 import { getTradeLabels } from "../../src/lib/i18n/trades";
-import { getDashboardLabels } from "../../src/lib/i18n/dashboard";
 import { xtbCashOperations } from "../fixtures/files/xtb-cash-operations";
 
 const supabaseOrigin = "http://127.0.0.1:55421";
 const mailOrigin = "http://127.0.0.1:55424";
 const tradeLabels = getTradeLabels();
 const importLabels = getImportLabels();
-const dashboardLabels = getDashboardLabels();
 const assetId = "f0000000-0000-4000-8000-000000000001";
 
 test("captura y edita una comisión de cero y distingue cargos XTB no importables", async ({ page, request, baseURL }) => {
@@ -104,13 +102,11 @@ test("captura y edita una comisión de cero y distingue cargos XTB no importable
   await expect(page).toHaveURL(/\/trades$/);
   expect(await dashboard("summary")).toMatchObject({ ledgerStatus: "complete", realizedPnlUsd: "18", equityUsd: "0", investedUsd: "0", unrealizedPnlUsd: "0", holdingsCount: 0 });
   expect(await dashboard("distribution")).toMatchObject({ ledgerStatus: "complete", totalUsd: "0", slices: [] });
-  await page.goto("/avanzado");
-  const returns = page.getByTestId("returns-table");
-  const usd18 = new Intl.NumberFormat("es-CO", { style: "currency", currency: "USD" }).format(18);
-  await returns.getByRole("button", { name: dashboardLabels.groupStock }).click();
-  await expect(returns.getByRole("row", { name: /FEEQ/ }).getByRole("cell", { name: usd18, exact: true })).toHaveCount(2);
-  await returns.getByRole("button", { name: dashboardLabels.groupBroker }).click();
-  await expect(returns.getByRole("row", { name: /XTB/ }).getByRole("cell", { name: usd18, exact: true })).toHaveCount(2);
+  for (const [groupBy, label] of [["stock", "FEEQ"], ["broker", "XTB"]]) {
+    expect(await dashboard(`returns?groupBy=${groupBy}`)).toMatchObject({
+      groupBy, ledgerStatus: "complete", rows: [{ label: expect.stringMatching(new RegExp(label)), realizedPnlUsd: "18", totalPnlUsd: "18" }],
+    });
+  }
   await page.goto(`/trades/${manual.id}/edit`);
   await expect(quantity).toHaveValue("0");
   await page.getByLabel(tradeLabels.commission).fill("3");

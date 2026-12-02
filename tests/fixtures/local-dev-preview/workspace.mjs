@@ -58,6 +58,7 @@ export function createPreviewEnvironment(workspace, { app, backend, publicKey, s
     SUPABASE_SERVICE_ROLE_KEY: serviceKey,
     MARKET_DATA_YAHOO_BASE_URL: backend,
     MARKET_DATA_FX_BASE_URL: backend,
+    ANNUAL_HISTORY_FIXTURE_ORIGIN: backend,
     NEXT_TELEMETRY_DISABLED: "1",
     NEXT_DISABLE_SWC_WASM: "1",
     NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fonts,

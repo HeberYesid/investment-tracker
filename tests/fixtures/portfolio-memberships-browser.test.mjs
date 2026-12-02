@@ -8,6 +8,7 @@ import { after, before, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { chromium } from "playwright";
 import XLSX from "xlsx";
+import { syntheticAnnualHistory } from "./annual-history.mjs";
 
 const fixturePort = 45219;
 const appPort = 45220;
@@ -34,9 +35,12 @@ const rows = [];
 const auditEvents = [];
 const catalogCalls = [];
 const now = new Date().toISOString();
-const seedTradeDate = new Date(Date.now() - 35 * 86_400_000).toISOString().slice(0, 10);
+const seedDay = new Date(Date.now() - 35 * 86_400_000);
+while ([0, 6].includes(seedDay.getUTCDay())) seedDay.setUTCDate(seedDay.getUTCDate() - 1);
+const seedTradeDate = seedDay.toISOString().slice(0, 10);
+const alphaHistoryDate = `${Number(now.slice(0, 4)) - 2}-07-01`;
 const references = [
-  { id: "30000000-0000-4000-8000-000000000001", ticker: "ALFA", name: "Alfa", sector: null, country: null, exchange: null, currency: "USD", asset_type: "STOCK" },
+  { id: "30000000-0000-4000-8000-000000000001", ticker: "ALFA", yahoo_symbol: "ALFA", name: "Alfa", sector: null, country: null, exchange: "NYSE", currency: "USD", asset_type: "STOCK" },
   { id: "30000000-0000-4000-8000-000000000002", ticker: "BETA", name: "Beta", sector: null, country: null, exchange: "BVC", currency: "COP", asset_type: "STOCK" },
   { id: "30000000-0000-4000-8000-000000000003", ticker: "DEMO", name: "Demo", sector: null, country: null, exchange: "NYSE", currency: "USD", asset_type: "STOCK" },
 ];
@@ -64,6 +68,9 @@ for (const [index, portfolio_id] of [a, b, demo].entries()) {
     quantity: 1, price_original: price, currency_original: "USD", commission_original: 0, fx_rate_to_usd: 1,
     price_usd: price, commission_usd: 0, total_invested_usd: price, source: "MANUAL" });
 }
+addTrade({ portfolio_id: a, broker_id: broker, asset_id: references[0].id, trade_type: "FEE", trade_date: alphaHistoryDate,
+  quantity: 0, price_original: 0, currency_original: "USD", commission_original: 0, fx_rate_to_usd: 1,
+  price_usd: 0, commission_usd: 0, total_invested_usd: 0, source: "MANUAL" });
 
 const fixture = createServer(async (req, res) => {
   const url = new URL(req.url, apiOrigin);
@@ -87,6 +94,10 @@ const fixture = createServer(async (req, res) => {
     const buffers = [];
     for await (const chunk of req) buffers.push(chunk);
     const body = buffers.length ? JSON.parse(Buffer.concat(buffers).toString()) : null;
+    if (req.method === "GET" && call === "/fixtures/annual-history") {
+      if (req.headers.authorization || req.headers.apikey || req.headers.cookie || [...url.searchParams.keys()].some((key) => !["from", "to", "asset"].includes(key))) return deny();
+      return send(syntheticAnnualHistory(url.searchParams, new Map([["ALFA:NYSE:USD", "100"]])));
+    }
     if (call === "/auth/v1/user") return auth ? send(auth.account) : deny();
     if (call === "/rest/v1/rpc/list_my_portfolio_memberships") return auth?.options ? send(auth.options) : send({ code: "XX000", message: "fixture" }, 500);
     if (call === "/rest/v1/rpc/list_portfolio_members") {
@@ -120,6 +131,7 @@ const fixture = createServer(async (req, res) => {
       }));
     }
     if (call === "/rest/v1/rpc/get_latest_market_prices") return send([]);
+    if (call === "/rest/v1/eligible_market_prices" && req.method === "GET" && req.headers.authorization === "Bearer synthetic-demo") return send([]);
     if (call === "/rest/v1/market_prices") {
       if (eq("asset_id") === benchmark.id && eq("source") === "BENCHMARK_HISTORY") {
         return send([{ observed_at: `${seedTradeDate}T22:00:00Z`, price_usd: 1000 }, { observed_at: now, price_usd: 1100 }]);
@@ -209,7 +221,7 @@ let nextLog = "";
 before(async () => {
   await new Promise((resolve, reject) => fixture.once("error", reject).listen(fixturePort, "127.0.0.1", resolve));
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(appPort)], {
-    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: apiOrigin, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "synthetic-publishable", SUPABASE_SERVICE_ROLE_KEY: "synthetic-demo" },
+    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: apiOrigin, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "synthetic-publishable", SUPABASE_SERVICE_ROLE_KEY: "synthetic-demo", ANNUAL_HISTORY_FIXTURE_ORIGIN: apiOrigin },
     stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
   });
   console.log(`Next start PID ${next.pid}; ${new Date().toISOString()}; app ${appPort}; HTTP sintético ${fixturePort}`);
@@ -263,24 +275,29 @@ async function assertDashboards(page, context, ticker, value) {
   const [summaryData, aggregate, distribution, evolution, returns, snapshot] = await Promise.all(
     ["summary", "aggregate", "distribution", "evolution", "returns", "snapshot"].map((path) => dashboardData(context, path)),
   );
-  assert.equal(summaryData.equityUsd, value);
+  const usd = String(value);
+  assert.equal(summaryData.equityUsd, usd);
   assert.equal(summaryData.holdingsCount, 1);
-  assert.equal(aggregate.summary.equityUsd, value);
+  assert.equal(aggregate.summary.equityUsd, usd);
   assert.deepEqual(aggregate.snapshot.assets.map((asset) => asset.ticker), [ticker]);
   assert.deepEqual(aggregate.returns.rows.map((row) => row.label), [ticker]);
   assert.equal(aggregate.evolution.points.at(-1)?.valueUsd, value);
-  assert.equal(aggregate.distribution.totalUsd, value);
-  assert.deepEqual(distribution.slices.map((slice) => slice.valueUsd), [value]);
-  assert.equal(distribution.totalUsd, value);
+  assert.equal(aggregate.distribution.totalUsd, usd);
+  assert.deepEqual(distribution.slices.map((slice) => slice.valueUsd), [usd]);
+  assert.equal(distribution.totalUsd, usd);
   assert.equal(evolution.points.at(-1)?.valueUsd, value);
-  assert.deepEqual(returns.rows.map((row) => [row.label, row.actualUsd]), [[ticker, value]]);
+  assert.deepEqual(returns.rows.map((row) => [row.label, row.actualUsd]), [[ticker, usd]]);
   assert.deepEqual(snapshot.assets.map((asset) => asset.ticker), [ticker]);
   const formatted = new Intl.NumberFormat("es-CO", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value);
-  for (const path of ["/", "/avanzado"]) {
-    await page.goto(`${origin}${path}`);
-    await page.getByRole("article").filter({ hasText: "Equity total" })
-      .getByText(formatted, { exact: true }).waitFor({ timeout: 8000 });
-  }
+  await page.goto(origin);
+  await page.getByRole("article").filter({ hasText: "Equity total" })
+    .getByText(formatted, { exact: true }).waitFor({ timeout: 8000 });
+  await page.goto(`${origin}/avanzado`);
+  const table = page.getByRole("table", { name: "Rendimiento anual en USD" });
+  await table.waitFor();
+  assert.equal(await table.getByRole("rowheader", { name: new RegExp(`^${alphaHistoryDate.slice(0, 4)}`) }).count(), ticker === "ALFA" ? 1 : 0);
+  const personalReturns = await table.locator("tbody tr td:first-of-type").allTextContents();
+  assert.equal(personalReturns.some((value) => /^0\s*%$/.test(value)), ticker === "ALFA");
 }
 
 async function submitForm(page, path, button, portfolioId) {
@@ -480,14 +497,7 @@ test("Chrome/CDP: alterna portafolios en una sesión, persiste selección y rech
     assert.equal(reused.status(), 201);
     assert.equal((await reused.json()).asset_id, references[0].id);
     await page.goto(`${origin}/avanzado`);
-    const chart = page.getByTestId("distribution-chart");
-    for (const dimension of ["Sector", "País"]) {
-      await chart.getByRole("button", { name: dimension, exact: true }).click();
-      await chart.getByText("Sin clasificar", { exact: true }).waitFor();
-      assert.equal(await chart.getByRole("button", { name: /enriquecer/i }).count(), 0);
-    }
-    await chart.getByRole("button", { name: "Bróker", exact: true }).click();
-    await chart.getByText("Trii", { exact: true }).waitFor();
+    await page.getByRole("table", { name: "Rendimiento anual en USD" }).waitFor();
     assert.equal((await dashboardData(context, "snapshot")).benchmark.symbol, "^GSPC");
     assert.deepEqual(unexpectedTraffic, []);
     assert.equal((await context.request.post(`${origin}/api/v1/admin/backfill-asset-metadata`, { data: {} })).status(), 404);

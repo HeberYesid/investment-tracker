@@ -4,6 +4,20 @@ export const dashboardLabels = {
     pageSubtitle:
       "Registra operaciones, importa CSV y mide tu rentabilidad en USD.",
     pageTitleAdvanced: "An\u00e1lisis avanzado del portafolio",
+    annualBenchmark: {
+      title: "Rendimiento anual en USD",
+      year: "Año",
+      portfolio: "Mi portafolio",
+      sp500: "S&P 500",
+      nasdaq: "Nasdaq-100",
+      partial: "Parcial",
+      currentCutoff: "Corte vigente",
+      noStart: "Sin corte inicial verificado",
+      noEnd: "Sin corte final verificado",
+      loading: "Cargando comparación anual…",
+      error: "No se pudo cargar la comparación anual.",
+      methodology: "Ambos índices reinvierten dividendos brutos. El portafolio incluye los dividendos en su fecha registrada y las comisiones registradas. El cálculo encadena el rendimiento de las posiciones en USD, sin saldo de efectivo, aportes de cuenta ni compras de reinversión.",
+    },
     newTrade: "Registrar operaci\u00f3n",
     importCsv: "Importar CSV",
 
