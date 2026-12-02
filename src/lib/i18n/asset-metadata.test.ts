@@ -1,10 +1,19 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  distributionCategory,
   translateCountry,
   translateSector,
   UNCLASSIFIED,
 } from "@/lib/i18n/asset-metadata";
+
+it.each([
+  ["Consumer Cyclical", "Consumo discrecional"],
+  ["Consumer Defensive", "Consumer Staples"],
+  ["Basic Materials", "Materials"],
+])("agrupa los sectores equivalentes %s y %s", (canonical, alias) => {
+  expect(distributionCategory("sector", alias)).toEqual(distributionCategory("sector", canonical));
+});
 
 describe("translateCountry", () => {
   it("translates common countries from English to Spanish", () => {

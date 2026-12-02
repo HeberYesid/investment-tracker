@@ -277,7 +277,11 @@ describe("loadDashboardAggregate", () => {
       loadDashboardDataMock.mockResolvedValueOnce(makePage("2026-04-20", complete));
       const { monthlySummary, ...rest } = await loadDashboardAggregate(PORTFOLIO_ID, supabase, "full", monthly);
       expect(monthlySummary).toMatchObject(incomplete);
-      expect(rest).toEqual(base);
+      if (complete === false) {
+        expect(rest.evolution).toMatchObject({ points: [], cuts: expect.arrayContaining([
+          expect.objectContaining({ quality: "unavailable" }),
+        ]) });
+      } else expect(rest).toEqual(base);
     }
     expect(countTradesThroughCutoffMock).not.toHaveBeenCalled();
     loadDashboardDataMock.mockResolvedValue(makePage("2026-06-01", false));

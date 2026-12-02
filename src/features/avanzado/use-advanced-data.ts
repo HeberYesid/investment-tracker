@@ -6,6 +6,7 @@ import type { DashboardAggregate } from "@/lib/dashboard/aggregate";
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 import type {
   DistributionResponse,
+  BenchmarkComparison,
   EvolutionResponse,
   ReturnsResponse,
   SnapshotResponse,
@@ -20,6 +21,7 @@ export type AdvancedPayload = {
   evolution: EvolutionResponse | null;
   returns: ReturnsResponse | null;
   snapshot: SnapshotResponse | null;
+  comparison?: BenchmarkComparison | null;
 };
 
 export type AdvancedDataState = {
@@ -36,6 +38,7 @@ function fromAggregate(agg: DashboardAggregate): AdvancedPayload {
     evolution: agg.evolution ?? null,
     returns: agg.returns ?? null,
     snapshot: agg.snapshot ?? null,
+    comparison: agg.comparison ?? null,
   };
 }
 

@@ -78,7 +78,7 @@ function prepareCutoff(
   if (ledger.positions.some(({ balance }) => !balance)) return { reason: "INVALID_LEDGER" };
   for (const { assetId, asset, balance } of ledger.positions) {
     if (!balance || balance.quantity <= 0n) continue;
-    if (asset?.currency !== "USD") return { reason: "UNSUPPORTED_CURRENCY" };
+    if (asset?.currency !== "USD" && asset?.currency !== "COP") return { reason: "UNSUPPORTED_CURRENCY" };
     positions.push({ assetId, quantity: balance.quantity });
   }
   return { positions };

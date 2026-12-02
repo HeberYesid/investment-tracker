@@ -22,15 +22,18 @@ function respondWith<T>(spy: ChainSpy, value: T): ChainSpy {
 
 function buildChainable(spy: ChainSpy): Record<string, unknown> {
   const chain: Record<string, unknown> = {};
-  const methods = ["select", "eq", "is", "in", "gte", "lte", "order"];
+  const methods = ["select", "eq", "is", "in", "gte", "lte", "order", "limit"];
   for (const m of methods) {
     chain[m] = vi.fn(() => {
-      spy.calls.push({ method: m, args: [] });
+    spy.calls.push({ method: m, args: [] });
       return chain;
     });
   }
   Object.defineProperty(chain, "then", {
-    value: (resolve: (value: unknown) => unknown) => resolve(spy.result),
+    value: async (resolve: (value: unknown) => unknown) => {
+      const result = await spy.result as { data?: unknown[]; error: unknown };
+      return resolve({ count: result.data?.length ?? 0, ...result });
+    },
   });
   return chain;
 }
@@ -99,7 +102,7 @@ describe("loadDashboardData - get_latest_market_prices RPC", () => {
 
     fromMock.mockImplementation((table: string) => {
       if (table === "trades") return tradesChain;
-      if (table === "market_prices") return historyChain;
+      if (table === "eligible_market_prices") return historyChain;
       throw new Error(`unexpected table: ${table}`);
     });
 
@@ -166,7 +169,7 @@ describe("loadDashboardData - get_latest_market_prices RPC", () => {
     const historyChain = buildChainable(spyChain());
     fromMock.mockImplementation((table: string) => {
       if (table === "trades") return tradesChain;
-      if (table === "market_prices") return historyChain;
+      if (table === "eligible_market_prices") return historyChain;
       throw new Error(`unexpected table: ${table}`);
     });
 
@@ -187,7 +190,7 @@ describe("loadDashboardData - get_latest_market_prices RPC", () => {
     const historyChain = buildChainable(spyChain());
     fromMock.mockImplementation((table: string) => {
       if (table === "trades") return tradesChain;
-      if (table === "market_prices") return historyChain;
+      if (table === "eligible_market_prices") return historyChain;
       throw new Error(`unexpected table: ${table}`);
     });
 

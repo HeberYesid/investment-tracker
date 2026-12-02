@@ -61,17 +61,32 @@ export const loadTradesAndAssets = async (
   ledgerTradesComplete?: boolean;
 }> => {
   const columns = "id, asset_id, broker_id, trade_type, trade_date, quantity::text, price_usd::text, commission_usd::text, total_invested_usd, deleted_at, assets(ticker, name, sector, country, exchange, currency), brokers(code, name)";
-  const table = supabase.from("trades");
-  const selection = verifyCompleteness ? table.select(columns, { count: "exact" }) : table.select(columns);
-  const { data: tradesData, error: tradesError, count } = await selection
-    .eq("portfolio_id", portfolioId)
-    .is("deleted_at", null);
-
-  if (tradesError) {
-    throw new Error(tradesError.message);
+  const rows: TradeRow[] = [];
+  let complete = false;
+  let expectedCount: number | null = null;
+  let lastId: string | undefined;
+  const pageSize = 500;
+  for (;;) {
+    const query = supabase.from("trades").select(columns, lastId ? undefined : { count: "exact" })
+      .eq("portfolio_id", portfolioId).is("deleted_at", null).order("id");
+    if (lastId) query.gt("id", lastId);
+    const { data, error, count } = await query.limit(pageSize);
+    if (error || !data) throw new Error(error?.message ?? "Missing trades response");
+    if (!lastId) expectedCount = count;
+    const page = data as unknown as TradeRow[];
+    if (page.length === 0) {
+      complete = expectedCount === rows.length;
+      break;
+    }
+    rows.push(...page);
+    if (rows.length >= (expectedCount ?? Infinity)) {
+      complete = rows.length === expectedCount;
+      break;
+    }
+    const cursor = page.at(-1)!.id;
+    if (!PRICE_CURSOR_ID.test(cursor) || cursor === lastId) throw new Error("Invalid trades cursor");
+    lastId = cursor;
   }
-
-  const rows = (tradesData ?? []) as unknown as TradeRow[];
 
   const trades: DashboardTrade[] = rows.map((row) => ({
     asset_id: row.asset_id,
@@ -121,7 +136,7 @@ export const loadTradesAndAssets = async (
     assets: Array.from(assetMap.values()),
     brokers: Array.from(brokerMap.values()),
     assetIds: Array.from(assetIds),
-    ...(verifyCompleteness ? { ledgerTradesComplete: Array.isArray(tradesData) && count === rows.length } : {}),
+    ...(verifyCompleteness || !complete ? { ledgerTradesComplete: complete } : {}),
   };
 };
 
@@ -179,24 +194,27 @@ async function fetchHistoricalPricesInner(
 ): Promise<HistoricalPriceRow[]> {
   if (assetIds.length === 0) return [];
   const supabase = createServiceSupabaseClient();
-  const { data, error } = await supabase
-    .from("market_prices")
-    .select("asset_id, price_usd, observed_at")
-    .in("asset_id", assetIds)
-    .eq("source", "PRICE_HISTORY")
-    .gte("observed_at", from)
-    .lte("observed_at", to)
-    .order("observed_at", { ascending: true });
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as Array<{
-    asset_id: string;
-    price_usd: number | string;
-    observed_at: string;
-  }>).map((row) => ({
-    asset_id: row.asset_id,
-    price_usd: Number(row.price_usd),
-    observed_at: row.observed_at,
-  }));
+  const prices: HistoricalPriceRow[] = [];
+  for (let start = 0; start < assetIds.length; start += MONTHLY_PRICE_ASSET_BATCH) {
+    const batch = assetIds.slice(start, start + MONTHLY_PRICE_ASSET_BATCH);
+    let cursor: HistoricalPriceDbRow | undefined;
+    for (;;) {
+      const query = supabase.from("eligible_market_prices").select("id, asset_id, price_usd::text, observed_at")
+        .in("asset_id", batch).in("source", HISTORY_SOURCES)
+        .gte("observed_at", from).lte("observed_at", to)
+        .order("observed_at").order("id");
+      if (cursor) query.or(priceCursorFilter(cursor, "gt"));
+      const { data, error } = await query.limit(MONTHLY_PRICE_PAGE_SIZE);
+      if (error || !data) throw new Error(error?.message ?? "Missing historical prices response");
+      const page = data as unknown as HistoricalPriceDbRow[];
+      if (page.length === 0) break;
+      for (const { asset_id, price_usd, observed_at } of page) {
+        prices.push({ asset_id, price_usd: Number(price_usd), observed_at });
+      }
+      cursor = nextPriceCursor(page, cursor);
+    }
+  }
+  return prices;
 }
 
 async function fetchHistoricalPrices(
@@ -241,7 +259,7 @@ interface MonthlyPriceQuery {
   toExclusive: string;
 }
 
-interface MonthlyPriceRow {
+interface HistoricalPriceDbRow {
   id: string;
   asset_id: string;
   observed_at: string;
@@ -250,8 +268,23 @@ interface MonthlyPriceRow {
 
 const MONTHLY_PRICE_ASSET_BATCH = 100;
 const MONTHLY_PRICE_PAGE_SIZE = 500;
+const HISTORY_SOURCES = ["PRICE_HISTORY_VERIFIED", "PRICE_HISTORY"];
 const PRICE_CURSOR_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const PRICE_CURSOR_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function priceCursorFilter({ observed_at, id }: HistoricalPriceDbRow, direction: "gt" | "lt") {
+  return `observed_at.${direction}.${observed_at},and(observed_at.eq.${observed_at},id.${direction}.${id})`;
+}
+
+function nextPriceCursor(rows: HistoricalPriceDbRow[], previous?: HistoricalPriceDbRow) {
+  const last = rows.at(-1)!;
+  if (!PRICE_CURSOR_ID.test(last.id) || !PRICE_CURSOR_TIMESTAMP.test(last.observed_at) ||
+    !Number.isFinite(Date.parse(last.observed_at)) ||
+    (previous?.id === last.id && previous.observed_at === last.observed_at)) {
+    throw new Error("Invalid historical price cursor");
+  }
+  return last;
+}
 
 export async function loadMonthlyClosingPrices(
   supabase: SupabaseClient,
@@ -264,25 +297,21 @@ export async function loadMonthlyClosingPrices(
   for (let start = 0; start < ids.length; start += MONTHLY_PRICE_ASSET_BATCH) {
     const batch = ids.slice(start, start + MONTHLY_PRICE_ASSET_BATCH);
     const pending = new Set(batch);
-    let cursor: MonthlyPriceRow | undefined;
+    let cursor: HistoricalPriceDbRow | undefined;
     while (pending.size > 0) {
       const query = supabase
-        .from("market_prices")
+        .from("eligible_market_prices")
         .select("id, asset_id, observed_at, price_usd::text")
         .in("asset_id", batch)
-        .eq("source", "PRICE_HISTORY")
-        .eq("currency", "USD")
+        .in("source", HISTORY_SOURCES)
         .gte("observed_at", fromInclusive)
         .lt("observed_at", toExclusive)
         .order("observed_at", { ascending: false })
         .order("id", { ascending: false });
-      if (cursor) {
-        const { id, observed_at } = cursor;
-        query.or(`observed_at.lt.${observed_at},and(observed_at.eq.${observed_at},id.lt.${id})`);
-      }
+      if (cursor) query.or(priceCursorFilter(cursor, "lt"));
       const { data, error } = await query.limit(MONTHLY_PRICE_PAGE_SIZE);
       if (error || !data) throw new Error(error?.message ?? "Missing monthly price response");
-      const rows = data as unknown as MonthlyPriceRow[];
+      const rows = data as unknown as HistoricalPriceDbRow[];
       if (rows.length === 0) break;
       for (const { asset_id, observed_at, price_usd } of rows) {
         if (!pending.has(asset_id)) continue;
@@ -294,14 +323,7 @@ export async function loadMonthlyClosingPrices(
         }
       }
       if (pending.size === 0) break;
-      const last = rows[rows.length - 1];
-      if (!PRICE_CURSOR_ID.test(last.id) || !PRICE_CURSOR_TIMESTAMP.test(last.observed_at) ||
-        !Number.isFinite(Date.parse(last.observed_at)) ||
-        (cursor?.id === last.id && cursor.observed_at === last.observed_at)) {
-        throw new Error("Invalid monthly price cursor");
-      }
-      // Mantener los microsegundos del timestamp para no repetir ni saltar filas.
-      cursor = last;
+      cursor = nextPriceCursor(rows, cursor);
     }
   }
   return values;
@@ -318,31 +340,26 @@ export const loadDashboardData = cache(
       supabase,
       verifyCompleteness,
     );
-    const ledgerPrices = await loadLatestMarketPrices(assetIds, supabase);
-    const latestMarketPrices = toSnapshotMarketPrices(ledgerPrices);
     const firstTradeDate = trades.reduce<string | null>((acc, trade) => {
       if (!acc || trade.trade_date < acc) return trade.trade_date;
       return acc;
     }, null);
     const today = new Date().toISOString().slice(0, 10);
-    const historicalPrices = firstTradeDate
-      ? await loadHistoricalPrices(
-          assetIds,
-          firstTradeDate,
-          `${today}T23:59:59.999Z`,
-          supabase,
-        )
-      : [];
+    const [ledgerPrices, historicalPrices] = await Promise.all([
+      loadLatestMarketPrices(assetIds, supabase),
+      firstTradeDate ? loadHistoricalPrices(assetIds,
+        new Date(Date.parse(firstTradeDate) - 7 * 86_400_000).toISOString(), `${today}T23:59:59.999999Z`, supabase) : [],
+    ]);
     return {
       trades,
       ledgerTrades,
       assets,
       brokers,
-      latestMarketPrices,
+      latestMarketPrices: toSnapshotMarketPrices(ledgerPrices),
       ledgerPrices,
       historicalPrices,
       portfolioId,
-      ...(verifyCompleteness ? { ledgerTradesComplete } : {}),
+      ledgerTradesComplete,
     };
   },
 );

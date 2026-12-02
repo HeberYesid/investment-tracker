@@ -11,7 +11,7 @@ const asset = { id: uuid(3), ticker: "SINT", name: "Activo sintético", sector: 
 const benchmark = { id: "30000000-0000-4000-8000-000000000002", ticker: "^GSPC", yahoo_symbol: "^GSPC" };
 const broker = { id: uuid(4), code: "TRII", name: "Trii" };
 
-export async function startPreviewBackend() {
+export async function startPreviewBackend({ charts = false } = {}) {
   const now = new Date();
   const observed_at = now.toISOString();
   const day = (days) => new Date(+now - days * 86_400_000).toISOString();
@@ -28,7 +28,21 @@ export async function startPreviewBackend() {
     currency_original: "USD", fx_rate_to_usd: "1", price_usd: "100", commission_usd: "0", total_invested_usd: "200",
     source: "MANUAL", source_file_id: null, notes: "Operación semilla", created_at: day(45), updated_at: day(45), deleted_at: null,
     assets: asset, asset, brokers: broker, broker };
-  const market = (asset_id, price_usd, date = observed_at) => ({ asset_id, price_usd, observed_at: date, delayed_until: null });
+  const monthClose = (monthsAgo) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1 - monthsAgo, 0));
+  const tradeDate = (monthsAgo) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsAgo, 10)).toISOString().slice(0, 10);
+  const chartAsset = { ...asset, id: uuid(6), ticker: "ALIAS", country: "United States", sector: "Information Technology" };
+  const market = (asset_id, price_usd, date = observed_at) => ({ id: randomUUID(), asset_id, price_usd, observed_at: date, delayed_until: null });
+  const chartTrades = [
+    { ...trade, trade_date: tradeDate(3), quantity: "15000", total_invested_usd: "1500000" },
+    { ...trade, id: uuid(7), trade_date: tradeDate(2), asset_id: chartAsset.id, assets: chartAsset, asset: chartAsset, quantity: "5000", total_invested_usd: "500000" },
+  ];
+  const chartHistory = [3, 2, 1].flatMap((ago) => {
+    const date = monthClose(ago).toISOString();
+    return [market(asset.id, ago === 1 ? "110" : "100", date), market(chartAsset.id, ago === 1 ? "110" : "100", date)];
+  });
+  const normalHistory = [market(asset.id, "100", day(45)), market(asset.id, "120", day(15)), market(asset.id, "132")];
+  const benchmarkHistory = charts ? [3, 2, 1].map((ago) => market(benchmark.id, String(1300 - ago * 100), monthClose(ago).toISOString()))
+    : [market(benchmark.id, "1100", day(1)), market(benchmark.id, "1000", day(45))];
   const requests = new Set();
   let origin;
   const server = createServer(async (req, res) => {
@@ -71,7 +85,8 @@ export async function startPreviewBackend() {
         if (rpc === "list_portfolio_members") return body.p_portfolio_id === portfolio.portfolio_id
           ? send([{ user_id: user.id, email: user.email, role: "OWNER", created_at: user.created_at }]) : deny();
         if (rpc === "get_market_data_freshness") return send([]);
-        return Array.isArray(body.p_asset_ids) && body.p_asset_ids.includes(asset.id) ? send([market(asset.id, "132")]) : send([]);
+        const latest = charts ? [market(asset.id, "110"), market(chartAsset.id, "110")] : [market(asset.id, "132")];
+        return send(latest.filter(({ asset_id }) => body.p_asset_ids?.includes(asset_id)));
       }
       if (method !== "GET") return deny();
       if (pathname === "/rest/v1/trades") {
@@ -80,10 +95,10 @@ export async function startPreviewBackend() {
         const ownRead = owner && portfolioId === portfolio.portfolio_id;
         const dateRead = service && portfolioId === portfolio.portfolio_id && params.get("select") === "created_at";
         if (!demoRead && !ownRead && !dateRead) return deny();
-        const quantity = params.get("select")?.includes("quantity::text") ? String(trade.quantity) : trade.quantity;
-        const rows = params.has("id") && eq("id") !== trade.id ? []
-          : [dateRead ? { created_at: trade.created_at } : { ...trade, portfolio_id: portfolioId, quantity }];
-        return send(only ? rows[0] ?? null : rows, 200, { "content-range": rows.length ? "0-0/1" : "*/0" });
+        const rows = (charts ? chartTrades : [trade]).filter((item) => !params.has("id") || eq("id") === item.id)
+          .map((item) => dateRead ? { created_at: item.created_at } : { ...item, portfolio_id: portfolioId,
+            quantity: params.get("select")?.includes("quantity::text") ? String(item.quantity) : item.quantity });
+        return send(only ? rows[0] ?? null : rows, 200, { "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0" });
       }
       if (pathname === "/rest/v1/brokers" && owner) return send(only ? broker : [broker]);
       if (pathname === "/rest/v1/assets" && service && params.get("or") === "(ticker.eq.^GSPC,yahoo_symbol.eq.^GSPC)") {
@@ -93,12 +108,20 @@ export async function startPreviewBackend() {
         const source = eq("source");
         if (["PRICE_HISTORY", "BENCHMARK_HISTORY", "BENCHMARK"].includes(source)) requests.add(`mercado ${source}`);
         if (eq("asset_id") === benchmark.id && eq("source") === "BENCHMARK_HISTORY") {
-          return send([market(benchmark.id, "1100", day(1)), market(benchmark.id, "1000", day(45))]);
+          return send(benchmarkHistory);
         }
         if (eq("asset_id") === benchmark.id && eq("source") === "BENCHMARK") return send([market(benchmark.id, "1120")]);
-        if (params.get("asset_id") === `in.(${asset.id})` && eq("source") === "PRICE_HISTORY") {
-          return send([market(asset.id, "100", day(45)), market(asset.id, "120", day(15)), market(asset.id, "132")]);
-        }
+      }
+      if (pathname === "/rest/v1/eligible_market_prices" && (service || owner)) {
+        const matchingAssets = params.get("asset_id")?.match(/^in\.\((.*)\)$/)?.[1].split(",") ?? [];
+        if (!matchingAssets.length || params.get("source") !== "in.(PRICE_HISTORY_VERIFIED,PRICE_HISTORY)") return deny();
+        const lower = params.getAll("observed_at").find((filter) => filter.startsWith("gte."))?.slice(4);
+        const upper = params.getAll("observed_at").find((filter) => filter.startsWith("lte.") || filter.startsWith("lt."));
+        const rows = (charts ? chartHistory : normalHistory).filter((row) => matchingAssets.includes(row.asset_id)
+          && (!lower || Date.parse(row.observed_at) >= Date.parse(lower))
+          && (!upper || Date.parse(row.observed_at) < Date.parse(upper.split(".").slice(1).join(".")) + Number(upper.startsWith("lte."))));
+        if (params.has("or")) return send([]);
+        return send(params.get("order")?.includes("observed_at.desc") ? [...rows].reverse() : rows);
       }
       if (pathname === "/rest/v1/csv_imports" && owner && eq("portfolio_id") === portfolio.portfolio_id) {
         return send([], 200, { "content-range": "*/0" });

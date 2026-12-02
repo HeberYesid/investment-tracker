@@ -1,16 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { aggregateCurrentReturns, projectDistribution, projectSummary } from "@/lib/calculations/current-valuation";
-import { buildPortfolioValueSeries } from "@/lib/calculations/evolution";
-import { computeAnnualReturnsFromSeries } from "@/lib/calculations/returns-aggregation";
+import { projectEvolution } from "@/lib/dashboard/history";
+import { projectHistoricalPerformance } from "@/lib/calculations/historical-performance";
 import { buildDashboardValuation } from "@/lib/dashboard/current";
-import { groupHistoricalPricesByAsset, loadDashboardData } from "@/lib/dashboard/loader";
+import { loadDashboardData } from "@/lib/dashboard/loader";
 import { loadMonthlyPortfolioSummary } from "@/lib/dashboard/monthly-summary";
 import type { MonthlySummaryResult } from "@/lib/dashboard/monthly-summary-types";
 import { loadSnapshot } from "@/lib/dashboard/snapshot";
 import { computeTWRFromTrades } from "@/lib/calculations/twr";
 import type {
   DistributionDimension,
+  BenchmarkComparison,
   DistributionResponse,
   EvolutionGranularity,
   EvolutionResponse,
@@ -27,6 +28,7 @@ export type DashboardAggregate = {
   evolution?: EvolutionResponse;
   returns?: ReturnsResponse;
   distribution?: DistributionResponse;
+  comparison?: BenchmarkComparison;
   snapshot: SnapshotResponse;
 };
 
@@ -89,33 +91,27 @@ export async function loadDashboardAggregate(
     ...(snapshot.shouldShowStaleBanner !== undefined ? { shouldShowStaleBanner: snapshot.shouldShowStaleBanner } : {}),
   };
 
-  const historicalPricesByAsset = groupHistoricalPricesByAsset(
-    data.historicalPrices,
-  );
-  const series = buildPortfolioValueSeries(data.trades, {
+  const series = projectEvolution(data, {
     granularity: options?.evolutionGranularity ?? DEFAULT_GRANULARITY,
     from: options?.evolutionFrom,
     to: options?.evolutionTo,
-    historicalPricesByAsset,
+    today: now,
   });
-  const evolution: EvolutionResponse = {
-    granularity: series.granularity,
-    from: series.from,
-    to: series.to,
-    points: series.points,
-    isEstimated: series.isEstimated,
-  };
+  const evolution: EvolutionResponse = series;
+  const monthly = series.granularity === "monthly" && !options?.evolutionFrom && !options?.evolutionTo
+    ? series : projectEvolution(data, { today: now });
+  const performance = projectHistoricalPerformance(monthly, data.ledgerTrades, snapshot.benchmark?.points ?? [], now);
 
   const returnsGroupBy = options?.returnsGroupBy ?? DEFAULT_GROUP_BY;
   const returns: ReturnsResponse =
     returnsGroupBy === "year"
-      ? { groupBy: "year", rows: computeAnnualReturnsFromSeries(series.points) }
+      ? { groupBy: "year", rows: performance.annualRows }
       : aggregateCurrentReturns(valued, returnsGroupBy);
 
   const dimension = options?.distributionDimension ?? DEFAULT_DIMENSION;
   const distribution: DistributionResponse = projectDistribution(valued, dimension);
 
-  const base = { summary, evolution, returns, distribution, snapshot };
+  const base = { summary, evolution, returns, distribution, snapshot, comparison: performance.comparison };
   return monthlySummary ? { ...base, monthlySummary } : base;
 }
 

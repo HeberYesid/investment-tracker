@@ -25,16 +25,14 @@ function respondWith<T>(spy: ChainSpy, value: T): ChainSpy {
 
 function buildChainable(spy: ChainSpy): Record<string, unknown> {
   const chain: Record<string, unknown> = {};
-  const methods = ["select", "eq", "is", "in", "gte", "lte", "order"];
+  const methods = ["select", "eq", "is", "in", "gte", "lte", "order", "limit", "or", "gt"];
   for (const m of methods) {
     chain[m] = vi.fn((...args: unknown[]) => {
       spy.calls.push({ method: m, args });
-      if (m === "is" || m === "order") {
-        return spy.result;
-      }
       return chain;
     });
   }
+  Object.defineProperty(chain, "then", { value: (resolve: (value: unknown) => unknown) => spy.result.then(resolve) });
   return chain;
 }
 
@@ -73,7 +71,7 @@ describe("loadDashboardData - historical prices", () => {
     vi.useRealTimers();
   });
 
-  it("queries market_prices with source=PRICE_HISTORY for the trade assets", async () => {
+  it("pagina cotizaciones elegibles usando fecha e ID como cursor", async () => {
     const tradesSpy = respondWith(spyChain(), {
       data: [
         {
@@ -91,21 +89,24 @@ describe("loadDashboardData - historical prices", () => {
         },
       ],
       error: null,
+      count: 1,
     });
     const tradesChain = buildChainable(tradesSpy);
 
     const historySpy = respondWith(spyChain(), {
       data: [
-        { asset_id: "a1", price_usd: 110, observed_at: "2025-02-28T20:00:00.000Z" },
-        { asset_id: "a1", price_usd: 115, observed_at: "2025-03-31T20:00:00.000Z" },
+        { id: "ef000000-0000-4000-8000-000000000001", asset_id: "a1", price_usd: 110, observed_at: "2025-02-28T20:00:00.000Z" },
       ],
       error: null,
     });
-    const historyChain = buildChainable(historySpy);
+    const secondPage = respondWith(spyChain(), { data: [
+      { id: "ef000000-0000-4000-8000-000000000002", asset_id: "a1", price_usd: 115, observed_at: "2025-03-31T20:00:00.000Z" },
+    ] });
+    const pages = [historySpy, secondPage, spyChain()];
 
     fromMock.mockImplementation((table: string) => {
       if (table === "trades") return tradesChain;
-      if (table === "market_prices") return historyChain;
+      if (table === "eligible_market_prices") return buildChainable(pages.shift()!);
       throw new Error(`unexpected table: ${table}`);
     });
 
@@ -118,20 +119,20 @@ describe("loadDashboardData - historical prices", () => {
 
     expect(findCall(tradesSpy, "select")?.args[0]).toContain("assets(ticker, name, sector, country, exchange, currency)");
     expect(data.assets).toMatchObject([{ id: "a1", currency: "USD" }]);
-    expect(findCall(historySpy, "eq")?.args).toEqual(["source", "PRICE_HISTORY"]);
+    expect(historySpy.calls.filter(({ method }) => method === "in")[1].args).toEqual(["source", ["PRICE_HISTORY_VERIFIED", "PRICE_HISTORY"]]);
     expect(findCall(historySpy, "in")?.args).toEqual(["asset_id", ["a1"]]);
     expect(findCall(historySpy, "gte")?.args).toEqual([
       "observed_at",
-      "2025-02-10",
+      "2025-02-03T00:00:00.000Z",
     ]);
     expect(findCall(historySpy, "lte")?.args).toEqual([
       "observed_at",
-      "2026-06-15T23:59:59.999Z",
+      "2026-06-15T23:59:59.999999Z",
     ]);
     expect(findCall(historySpy, "order")?.args).toEqual([
       "observed_at",
-      { ascending: true },
     ]);
+    expect(findCall(secondPage, "or")?.args[0]).toContain("id.gt.ef000000-0000-4000-8000-000000000001");
     expect(data.historicalPrices).toEqual([
       { asset_id: "a1", price_usd: 110, observed_at: "2025-02-28T20:00:00.000Z" },
       { asset_id: "a1", price_usd: 115, observed_at: "2025-03-31T20:00:00.000Z" },
@@ -139,7 +140,7 @@ describe("loadDashboardData - historical prices", () => {
   });
 
   it("skips the historical prices query when there are no trades", async () => {
-    const tradesSpy = respondWith(spyChain(), { data: [], error: null });
+    const tradesSpy = respondWith(spyChain(), { data: [], error: null, count: 0 });
     const tradesChain = buildChainable(tradesSpy);
 
     const historySpy = spyChain();
@@ -147,7 +148,7 @@ describe("loadDashboardData - historical prices", () => {
 
     fromMock.mockImplementation((table: string) => {
       if (table === "trades") return tradesChain;
-      if (table === "market_prices") return historyChain;
+      if (table === "eligible_market_prices") return historyChain;
       throw new Error(`unexpected table: ${table}`);
     });
 

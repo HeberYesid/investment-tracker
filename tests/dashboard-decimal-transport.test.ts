@@ -23,8 +23,8 @@ it("lectura_actual_preserva_lexema_decimal", async () => {
       if (url.pathname === "/rest/v1/trades") {
         expect(url.searchParams.get("portfolio_id")).toBe(`eq.${portfolio}`);
         expect(url.searchParams.get("deleted_at")).toBe("is.null");
-        expect(url.searchParams.has("order")).toBe(false);
-        return new Response(`[{"id":"50000000-0000-4000-8000-000000000001","asset_id":"${asset}","broker_id":"40000000-0000-4000-8000-000000000001","trade_type":"BUY","trade_date":"2025-01-10","quantity":${scalar("quantity")},"price_usd":${scalar("price_usd")},"commission_usd":${scalar("commission_usd")},"total_invested_usd":100,"deleted_at":null,"assets":{"ticker":"ALFA","exchange":"NYSE"}}]`);
+        expect(url.searchParams.get("order")).toBe("id.asc");
+        return new Response(`[{"id":"50000000-0000-4000-8000-000000000001","asset_id":"${asset}","broker_id":"40000000-0000-4000-8000-000000000001","trade_type":"BUY","trade_date":"2025-01-10","quantity":${scalar("quantity")},"price_usd":${scalar("price_usd")},"commission_usd":${scalar("commission_usd")},"total_invested_usd":100,"deleted_at":null,"assets":{"ticker":"ALFA","exchange":"NYSE"}}]`, { headers: { "Content-Range": "0-0/1" } });
       }
       if (url.pathname === "/rest/v1/rpc/get_latest_market_prices") {
         expect(select.split(",")).toContain("source");
@@ -35,7 +35,7 @@ it("lectura_actual_preserva_lexema_decimal", async () => {
   });
   clients.service = client("service");
   const result = await loadDashboardData(portfolio, client("user"));
-  expect(seen).toEqual(["user:/rest/v1/trades", "service:/rest/v1/rpc/get_latest_market_prices", "service:/rest/v1/market_prices"]);
+  expect(seen).toEqual(["user:/rest/v1/trades", "service:/rest/v1/rpc/get_latest_market_prices", "service:/rest/v1/eligible_market_prices"]);
   expect(result.ledgerTrades).toMatchObject([{ id: "50000000-0000-4000-8000-000000000001", quantity: amount, price_usd: amount, commission_usd: amount }]);
   expect(result.ledgerPrices).toMatchObject([{ price_usd: amount, source: "STOOQ", observed_at: "2026-11-19T15:00:00Z" }]);
   expect(result.assets).toMatchObject([{ exchange: "NYSE" }]);

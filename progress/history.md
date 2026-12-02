@@ -60,3 +60,8 @@
 
 - Añadidos el acceso por contraseña y su configuración o recuperación por correo. Ambos métodos conservan la identidad, el portafolio y los permisos de la cuenta. El cambio de contraseña exige un permiso vinculado a la sesión y al intento verificados.
 - 11/11 tareas completadas; revisión independiente y `node init-full.mjs` aprobados. Playwright: 9/9 de autenticación y 5/5 del piloto contra el build, Supabase y Mailpit efímeros. La configuración hospedada y el gestor de contraseñas siguen sin verificarse. [Evidencia y trazabilidad](impl_email-password-sign-in.md#evidencia-local--2026-12-01).
+
+<!-- SESIÓN: 2026-12-01 | Feature: fix-portfolio-charts | Agente: opencode | Resultado: done -->
+
+- 12/12 tareas: histórico en USD con procedencia comprobada, Evolución por cierre, rentabilidad ajustada por flujos con cobertura común del S&P 500, distribución por categorías equivalentes y exportaciones PNG.
+- Revisión independiente, `node init-full.mjs`, tipos, lint, build, concurrencia en PostgreSQL, Chromium en escritorio y móvil y 5/5 del piloto Supabase aprobados. [Evidencia, capturas y límites](impl_fix-portfolio-charts.md#implementación-y-evidencia-local--2026-12-01). Sin despliegue ni cambios remotos.

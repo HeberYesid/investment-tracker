@@ -85,8 +85,8 @@ export type EvolutionGranularity = z.infer<typeof EvolutionGranularity>;
 
 export const EvolutionQuery = z.object({
   granularity: EvolutionGranularity.default("monthly"),
-  from: z.string().optional(),
-  to: z.string().optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
   portfolio_id: z.string().uuid().optional(),
 });
 
@@ -103,6 +103,9 @@ export const EvolutionResponse = z.object({
     }),
   ),
   isEstimated: z.boolean(),
+  cuts: z.array(z.object({
+    date: z.iso.date(), quality: z.enum(["market", "estimated", "unavailable"]), partial: z.boolean(),
+  })).optional(),
 });
 
 export type EvolutionResponse = z.infer<typeof EvolutionResponse>;
@@ -126,6 +129,7 @@ export const ReturnsRow = z.object({
   unrealizedPnlUsd: z.number(),
   totalPnlUsd: z.number(),
   returnPct: z.number(),
+  adjustedReturnPct: z.number().nullable().optional(),
 });
 
 export type ReturnsRow = z.infer<typeof ReturnsRow>;
@@ -158,6 +162,13 @@ export const BenchmarkPoint = z.object({
 });
 
 export type BenchmarkPoint = z.infer<typeof BenchmarkPoint>;
+
+export type BenchmarkPeriod = { from: string; to: string; portfolio: number; benchmark: number };
+export type BenchmarkComparison = {
+  points: Array<{ date: string; portfolio: number; benchmark: number }>;
+  summary: BenchmarkPeriod | null;
+  years: Array<{ year: number; isYtd: boolean; from: string | null; to: string | null; portfolio: number | null; benchmark: number | null }>;
+};
 
 export const BenchmarkSeries = z.object({
   symbol: z.string(),

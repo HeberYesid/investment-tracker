@@ -230,6 +230,20 @@
       ],
       "sdd": true,
       "status": "done"
+    },
+    {
+      "id": 21,
+      "name": "fix-portfolio-charts",
+      "title": "Corrección de las gráficas del portafolio",
+      "description": "Valorar cada corte con cotizaciones confiables, comparar rendimientos en fechas comunes y corregir los ejes, PNG y categorías de las gráficas.",
+      "acceptance": [
+        "Histórico con moneda comprobada y exclusión de cotizaciones legadas dudosas (R1–R2)",
+        "Evolución por corte, con mes actual parcial, estimaciones, huecos y ceros distinguibles (R3–R4)",
+        "Rentabilidad ajustada por flujos y comparación contra el S&P 500 en fechas comunes (R5–R6)",
+        "Ejes y fechas legibles, PNG correctos y fusión de categorías equivalentes, verificados en navegador (R7–R9)"
+      ],
+      "sdd": true,
+      "status": "done"
     }
   ]
 }

@@ -90,30 +90,39 @@ const SECTOR_TRANSLATIONS: Record<string, string> = {
 
 const UNCLASSIFIED_LABEL = "Sin clasificar";
 
-function normalize(value: string): string {
-  return value.trim();
+const SECTOR_ALIASES: Record<string, string> = {
+  "Consumer Discretionary": "Consumer Cyclical",
+  "Consumer Staples": "Consumer Defensive",
+  Materials: "Basic Materials",
+};
+
+function indexMetadata(translations: Record<string, string>, aliases: Record<string, string> = {}) {
+  const categories = new Map<string, { key: string; label: string }>();
+  const byLabel = new Map<string, { key: string; label: string }>();
+  for (const [alias, label] of Object.entries(translations)) {
+    const key = aliases[alias] ?? alias;
+    const canonicalLabel = translations[key];
+    const category = byLabel.get(canonicalLabel) ?? { key, label: canonicalLabel };
+    byLabel.set(canonicalLabel, category);
+    categories.set(alias.toLowerCase(), category);
+    categories.set(label.toLowerCase(), category);
+  }
+  return categories;
 }
 
-export function translateCountry(raw: string | null | undefined): string {
-  if (raw == null) return UNCLASSIFIED_LABEL;
-  const trimmed = normalize(raw);
-  if (trimmed.length === 0) return UNCLASSIFIED_LABEL;
-  const direct = COUNTRY_TRANSLATIONS[trimmed];
-  if (direct) return direct;
-  const lowered = COUNTRY_TRANSLATIONS[trimmed.toLowerCase()];
-  if (lowered) return lowered;
-  return trimmed;
+const metadata = { country: indexMetadata(COUNTRY_TRANSLATIONS), sector: indexMetadata(SECTOR_TRANSLATIONS, SECTOR_ALIASES) };
+
+export function distributionCategory(dimension: keyof typeof metadata, raw: string | null | undefined) {
+  const value = raw?.trim();
+  if (!value) return { key: "__unclassified__", label: UNCLASSIFIED_LABEL, unclassified: true };
+  const known = metadata[dimension].get(value.toLowerCase());
+  return known ? { ...known, unclassified: false }
+    : { key: `unknown:${value}`, label: value, unclassified: false };
 }
 
-export function translateSector(raw: string | null | undefined): string {
-  if (raw == null) return UNCLASSIFIED_LABEL;
-  const trimmed = normalize(raw);
-  if (trimmed.length === 0) return UNCLASSIFIED_LABEL;
-  const direct = SECTOR_TRANSLATIONS[trimmed];
-  if (direct) return direct;
-  const lowered = SECTOR_TRANSLATIONS[trimmed.toLowerCase()];
-  if (lowered) return lowered;
-  return trimmed;
-}
-
+export const translateCountry = (raw: string | null | undefined) => distributionCategory("country", raw).label;
+export const translateSector = (raw: string | null | undefined) => {
+  const name = raw?.trim();
+  return name && Object.hasOwn(SECTOR_TRANSLATIONS, name) ? SECTOR_TRANSLATIONS[name] : distributionCategory("sector", raw).label;
+};
 export const UNCLASSIFIED = UNCLASSIFIED_LABEL;

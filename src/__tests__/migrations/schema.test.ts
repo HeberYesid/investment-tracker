@@ -60,7 +60,7 @@ async function applyMigrations(db: PGlite) {
     create schema if not exists net;
     create role anon;
     create role authenticated;
-    create role service_role;
+    create role service_role bypassrls;
     create table auth.users (
       id uuid primary key,
       email text
@@ -109,6 +109,7 @@ async function applyMigrations(db: PGlite) {
     "",
   );
   await db.exec(pgliteCompatibleFoundation);
+  await db.exec("grant all on public.market_prices, public.fx_rates to service_role; grant select on public.assets to service_role;");
 
   if (await fileExists(fixFxPath)) {
     await db.exec(readFileSync(fixFxPath, "utf8"));
@@ -161,6 +162,7 @@ async function applyMigrations(db: PGlite) {
   }
 
   await db.exec(readFileSync(path.join(migrationsDir, "0016_market_sync_failed_assets.sql"), "utf8"));
+  await db.exec(readFileSync(path.join(migrationsDir, "0017_verified_price_history.sql"), "utf8"));
 }
 
 const itWithDb = it
@@ -289,6 +291,80 @@ describe("foundation migration", () => {
       "ETRADING_BANCOLOMBIA",
       "TRII",
       "XTB",
+    ]);
+  });
+});
+
+describe("sincronización de cierres verificados", () => {
+  itWithDb("una vela provisional no ocupa el día reservado para el cierre definitivo", { timeout: 30_000 }, async ({ isolatedDb: db }) => {
+    const { rows: [asset] } = await db.query<{ id: string }>(`
+      insert into public.assets (ticker, yahoo_symbol, currency, asset_type)
+      values ('FINALTEST', 'FINALTEST', 'USD', 'STOCK') returning id
+    `);
+    const write = (observation: string, price: number) => db.query(`select public.insert_verified_price_history($1,
+      'FINALTEST', jsonb_build_array(jsonb_build_object('observedAt', ${observation}, 'price', $2::int, 'currency', 'USD'))) as result`,
+      [asset.id, price]);
+    expect((await write("date_trunc('day', now(), 'UTC')", 8)).rows).toEqual([{ result: { inserted: 0, rejected: 1 } }]);
+    expect((await write("date_trunc('day', now(), 'UTC') - interval '2 days'", 12)).rows).toEqual([{ result: { inserted: 1, rejected: 0 } }]);
+    expect((await db.query("select price_usd::int from public.market_prices where asset_id = $1", [asset.id])).rows).toEqual([{ price_usd: 12 }]);
+  });
+  itWithDb("guarda USD confirmado y protege las lecturas de cotizaciones legadas", { timeout: 30_000 }, async ({ isolatedDb: db }) => {
+    await db.exec(`
+      insert into public.assets (id, ticker, yahoo_symbol, currency, asset_type) values
+        ('a1000000-0000-0000-0000-000000000001', 'COPTEST', 'COPTEST.CL', 'COP', 'STOCK'),
+        ('a1000000-0000-0000-0000-000000000002', 'USDTEST', 'USDTEST', 'USD', 'STOCK');
+      insert into public.market_prices (asset_id, price, currency, price_usd, source, observed_at) values
+        ('a1000000-0000-0000-0000-000000000001', 40000, 'COP', 10, 'YAHOO', '2025-01-19 20:00Z'),
+        ('a1000000-0000-0000-0000-000000000001', 40000, 'USD', 40000, 'PRICE_HISTORY', '2025-01-20 20:00Z'),
+        ('a1000000-0000-0000-0000-000000000002', 99, 'USD', 99, 'PRICE_HISTORY', '2025-01-20 20:00Z'),
+        ('a1000000-0000-0000-0000-000000000002', 11, 'USD', 11, 'PRICE_HISTORY', '2025-01-19 20:00Z');
+    `);
+    const write = await db.query(`select public.insert_verified_price_history(
+      'a1000000-0000-0000-0000-000000000002', 'USDTEST',
+      '[{"observedAt":"2025-01-20T15:00:00Z","price":12,"currency":"USD"}]'::jsonb) as result`);
+    expect(write.rows).toEqual([{ result: { inserted: 1, rejected: 0 } }]);
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      await db.exec(`set role ${role};`);
+      if (role !== "service_role") {
+        expect((await db.query(`select has_function_privilege(current_user,
+          'public.insert_verified_price_history(uuid,text,jsonb)', 'EXECUTE') as allowed`)).rows).toEqual([{ allowed: false }]);
+      }
+      expect((await db.query(`select price_usd::int from public.eligible_market_prices
+        where asset_id::text like 'a100%' order by price_usd`)).rows).toEqual([
+        { price_usd: 10 }, { price_usd: 11 }, { price_usd: 12 },
+      ]);
+      expect((await db.query(`select price_usd::int from public.get_latest_market_prices(array[
+        'a1000000-0000-0000-0000-000000000001'::uuid, 'a1000000-0000-0000-0000-000000000002'::uuid])
+        order by price_usd`)).rows).toEqual([{ price_usd: 10 }, { price_usd: 12 }]);
+      await db.exec("reset role");
+    }
+  });
+  itWithDb("convierte COP con una tasa elegible y preserva las filas legadas", { timeout: 30_000 }, async ({ isolatedDb: db }) => {
+    const { rows: [asset] } = await db.query<{ id: string }>(`
+      insert into public.assets (ticker, yahoo_symbol, currency, asset_type)
+      values ('TESTCOP', 'TESTCOP.CL', 'COP', 'STOCK') returning id
+    `);
+    await db.query(`insert into public.market_prices (asset_id, price, currency, price_usd, source, observed_at)
+      values ($1, 40000, 'USD', 40000, 'PRICE_HISTORY', '2025-01-20 15:00Z')`, [asset.id]);
+    await db.exec(`insert into public.fx_rates (from_currency, to_currency, rate, source, observed_at) values
+      ('COP', 'USD', 0.00025, 'TEST', '2025-01-13 18:00Z'),
+      ('COP', 'USD', 0.0003, 'TEST', '2025-01-20 16:00Z')`);
+    const points = JSON.stringify([
+      { observedAt: "2024-12-31T15:00:00Z", price: 40_000, currency: "COP" },
+      { observedAt: "2025-01-12T15:00:00Z", price: 40_000, currency: "COP" },
+      { observedAt: "2025-01-20T15:00:00Z", price: 40_000, currency: "COP" },
+      { observedAt: "2025-01-29T15:00:00Z", price: 40_000, currency: "COP" },
+      { observedAt: "2025-01-21T15:00:00Z", price: 10, currency: "USD" },
+    ]);
+    const write = () => db.query<{ result: { inserted: number; rejected: number } }>(
+      `select public.insert_verified_price_history($1, 'TESTCOP.CL', $2::jsonb) as result`, [asset.id, points],
+    );
+    expect((await write()).rows).toEqual([{ result: { inserted: 1, rejected: 4 } }]);
+    expect((await write()).rows).toEqual([{ result: { inserted: 0, rejected: 4 } }]);
+    expect((await db.query(`select source, currency, price::int, price_usd::int
+      from public.market_prices where asset_id = $1 order by source`, [asset.id])).rows).toEqual([
+      { source: "PRICE_HISTORY", currency: "USD", price: 40_000, price_usd: 40_000 },
+      { source: "PRICE_HISTORY_VERIFIED", currency: "COP", price: 40_000, price_usd: 10 },
     ]);
   });
 });

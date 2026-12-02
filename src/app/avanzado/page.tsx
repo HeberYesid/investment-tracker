@@ -42,6 +42,7 @@ export default async function AvanzadoPage() {
             evolution: aggregate.evolution ?? null,
             returns: aggregate.returns ?? null,
             snapshot: aggregate.snapshot ?? null,
+            comparison: aggregate.comparison ?? null,
           }}
         />
       </div>

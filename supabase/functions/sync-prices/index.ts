@@ -35,25 +35,24 @@ function utcDayKey(iso: string): string {
   return iso.slice(0, 10);
 }
 
-function startOfTodayUtc(): string {
-  return new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
-}
-
 async function backfillBenchmarkHistory(
   supabase: ReturnType<typeof getServiceClient>,
   benchmark: BenchmarkAssetRow,
 ): Promise<{ inserted: number; skipped: number; message?: string }> {
-  const startToday = startOfTodayUtc();
-  const { count: todayHistoryCount, error: gateError } = await supabase
+  const today = new Date().toISOString().slice(0, 10);
+  const startToday = `${today}T00:00:00.000Z`;
+  const startYesterday = new Date(Date.parse(today) - 86_400_000).toISOString();
+  const { count: recentHistoryCount, error: gateError } = await supabase
     .from("market_prices")
     .select("id", { count: "exact", head: true })
     .eq("asset_id", benchmark.id)
     .eq("source", "BENCHMARK_HISTORY")
-    .gte("observed_at", startToday);
+    .gte("observed_at", startYesterday)
+    .lt("observed_at", startToday);
   if (gateError) {
     return { inserted: 0, skipped: 0, message: gateError.message };
   }
-  if (todayHistoryCount && todayHistoryCount > 0) {
+  if (recentHistoryCount && recentHistoryCount > 0) {
     return { inserted: 0, skipped: 0 };
   }
 
@@ -65,11 +64,15 @@ async function backfillBenchmarkHistory(
   if (!history.ok) {
     return { inserted: 0, skipped: 0, message: history.error.message };
   }
+  if (history.value.some((point) => point.currency !== "USD")) {
+    return { inserted: 0, skipped: history.value.length, message: "El histórico del S&P 500 debe cotizar en USD" };
+  }
 
   const { data: existing, error: existingError } = await supabase
     .from("market_prices")
     .select("observed_at")
     .eq("asset_id", benchmark.id)
+    .eq("source", "BENCHMARK_HISTORY")
     .order("observed_at", { ascending: false });
   if (existingError) {
     return { inserted: 0, skipped: 0, message: existingError.message };
@@ -83,15 +86,15 @@ async function backfillBenchmarkHistory(
   let skipped = 0;
   for (const point of history.value) {
     const day = utcDayKey(point.observedAt);
-    if (seenDays.has(day)) {
+    if (day >= today || seenDays.has(day)) {
       skipped += 1;
       continue;
     }
     seenDays.add(day);
     toInsert.push({
       asset_id: benchmark.id,
-      price: point.priceUsd,
-      price_usd: point.priceUsd,
+      price: point.price,
+      price_usd: point.price,
       currency: "USD",
       source: "BENCHMARK_HISTORY",
       observed_at: point.observedAt,
