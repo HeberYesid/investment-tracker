@@ -8,7 +8,7 @@ import {
 } from "@/lib/dashboard/aggregate";
 import {
   DistributionDimension,
-  EvolutionGranularity,
+  EvolutionQuery,
   ReturnsGroupBy,
 } from "@/lib/validations/dashboard";
 
@@ -16,16 +16,11 @@ const AggregateQuery = {
   safeParse(params: Record<string, string>) {
     const scope: DashboardAggregateScope =
       params.scope === "advanced" ? "advanced" : "full";
-    const evolutionGranularity = EvolutionGranularity.safeParse(
-      params.granularity,
-    );
+    const evolution = EvolutionQuery.safeParse({ granularity: params.granularity, from: params.from, to: params.to });
     const returnsGroupBy = ReturnsGroupBy.safeParse(params.groupBy);
     const distributionDimension = DistributionDimension.safeParse(params.dim);
-    if (
-      params.granularity &&
-      !evolutionGranularity.success
-    ) {
-      return { success: false as const, error: { issues: evolutionGranularity.error.issues } };
+    if (!evolution.success) {
+      return { success: false as const, error: { issues: evolution.error.issues } };
     }
     if (params.groupBy && !returnsGroupBy.success) {
       return { success: false as const, error: { issues: returnsGroupBy.error.issues } };
@@ -37,11 +32,9 @@ const AggregateQuery = {
       success: true as const,
       data: {
         scope,
-        evolutionGranularity: evolutionGranularity.success
-          ? evolutionGranularity.data
-          : undefined,
-        evolutionFrom: params.from,
-        evolutionTo: params.to,
+        evolutionGranularity: evolution.data.granularity,
+        evolutionFrom: evolution.data.from,
+        evolutionTo: evolution.data.to,
         returnsGroupBy: returnsGroupBy.success
           ? returnsGroupBy.data
           : undefined,

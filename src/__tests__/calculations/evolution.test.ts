@@ -1,306 +1,69 @@
 import { describe, expect, it } from "vitest";
-
 import { buildPortfolioValueSeries } from "@/lib/calculations/evolution";
+import type { LedgerTrade } from "@/lib/calculations/position-ledger";
 
-describe("buildPortfolioValueSeries", () => {
-  it("returns empty points for no trades", () => {
-    const result = buildPortfolioValueSeries([], { today: new Date("2025-06-15") });
-    expect(result.points).toEqual([]);
-    expect(result.granularity).toBe("monthly");
-    expect(result.isEstimated).toBe(true);
+const asset = "00000000-0000-4000-8000-000000000001";
+const broker = "00000000-0000-4000-8000-000000000002";
+function trade(date: string, override: Partial<LedgerTrade> = {}): LedgerTrade {
+  return { id: `00000000-0000-4000-8000-${date.replaceAll("-", "").padStart(12, "0")}`,
+    asset_id: asset, broker_id: broker, trade_date: date, trade_type: "BUY", quantity: "10",
+    price_usd: "100", commission_usd: "0", deleted_at: null, ...override };
+}
+
+describe("valoración por corte", () => {
+  it("revalora meses sin operaciones y añade el corte parcial", () => {
+    const result = buildPortfolioValueSeries([trade("2025-01-05")], {
+      today: new Date("2025-03-15"), historicalPricesByAsset: new Map([[asset, [
+        { observedAt: "2025-01-31T15:00:00Z", priceUsd: 100 },
+        { observedAt: "2025-02-28T15:00:00Z", priceUsd: 150 },
+      ]]]),
+    });
+    expect(result.points).toEqual([{ date: "2025-01-31", valueUsd: 1000 },
+      { date: "2025-02-28", valueUsd: 1500 }, { date: "2025-03-15", valueUsd: 1000 }]);
+    expect(result.cuts.at(-1)).toEqual({ date: "2025-03-15", quality: "estimated", partial: true });
   });
 
-  it("uses monthly bucket boundaries by default", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-01-05",
-          trade_type: "BUY",
-          quantity: 10,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-15",
-          trade_type: "BUY",
-          quantity: 5,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      { granularity: "monthly", today: new Date("2025-03-15") },
-    );
-    expect(result.points.map((p) => p.date)).toEqual(["2025-01-31", "2025-02-28"]);
-    expect(result.points[1].valueUsd).toBe(1500);
+  it("conserva el saldo anterior a from y respeta el corte histórico estricto", () => {
+    const result = buildPortfolioValueSeries([trade("2025-01-05"), trade("2025-02-15"), trade("2025-03-08")],
+      { from: "2025-02-01", to: "2025-03-10", today: new Date("2025-05-15") });
+    expect(result.points).toEqual([{ date: "2025-02-28", valueUsd: 2000 }]);
+    expect(buildPortfolioValueSeries([trade("2025-01-05")], {
+      granularity: "daily", today: new Date("2025-01-07"), to: "2025-01-10",
+    }).points.map(({ date }) => date)).toEqual(["2025-01-05", "2025-01-06", "2025-01-07"]);
   });
 
-  it("emits daily points when granularity is daily", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-01-05",
-          trade_type: "BUY",
-          quantity: 10,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      { granularity: "daily", today: new Date("2025-01-10") },
-    );
-    expect(result.points).toHaveLength(1);
-    expect(result.points[0].date).toBe("2025-01-05");
+  it("ignora operaciones eliminadas, dividendos y precios futuros; distingue la liquidación del hueco", () => {
+    const today = new Date("2025-03-15T12:00:00Z");
+    const trades = [trade("2025-01-05"), trade("2025-02-01", { deleted_at: "2025-02-02" }),
+      trade("2025-02-02", { trade_type: "DIVIDEND", price_usd: "3" }),
+      trade("2025-03-03", { trade_type: "SELL" })];
+    expect(buildPortfolioValueSeries(trades, { today }).points.map((point) => point.valueUsd)).toEqual([1000, 1000, 0]);
+    expect(buildPortfolioValueSeries(trades.slice(0, 1), { today,
+      latestPricesByAsset: new Map([[asset, { observedAt: "2025-03-15T13:00:00Z", priceUsd: 999 }]]),
+    }).points.at(-1)?.valueUsd).toBe(1000);
+    expect(buildPortfolioValueSeries([trade("2025-01-05", { deleted_at: "2025-01-06" })], { today }).points).toEqual([]);
   });
 
-  it("returns points sorted in ascending date order", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-03-01",
-          trade_type: "BUY",
-          quantity: 5,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-        {
-          asset_id: "a1",
-          trade_date: "2025-01-01",
-          trade_type: "BUY",
-          quantity: 10,
-          price_usd: 50,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      { granularity: "monthly", today: new Date("2025-04-01") },
-    );
-    const dates = result.points.map((p) => p.date);
-    const sorted = [...dates].sort();
-    expect(dates).toEqual(sorted);
+  it("no netea salidas entre brókeres y no convierte una referencia ausente en cero", () => {
+    const today = new Date("2025-02-12");
+    for (const trades of [[trade("2025-01-05"), trade("2025-01-06", {
+      trade_type: "SELL", broker_id: "00000000-0000-4000-8000-000000000004",
+    })], [trade("2025-01-05", { price_usd: "0" })]]) {
+      const result = buildPortfolioValueSeries(trades, { today });
+      expect(result.points).toEqual([]);
+      expect(result.cuts.map(({ quality }) => quality)).toEqual(["unavailable", "unavailable"]);
+    }
   });
 
-  it("ignores soft-deleted trades", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-01-01",
-          trade_type: "BUY",
-          quantity: 10,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-01",
-          trade_type: "BUY",
-          quantity: 100,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: "2025-02-02T00:00:00Z",
-        },
-      ],
-      { granularity: "monthly", today: new Date("2025-03-01") },
-    );
-    expect(result.points[1].valueUsd).toBe(1000);
-  });
-
-  it("uses historical price for held asset when available", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-01",
-          trade_type: "BUY",
-          quantity: 1,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-15",
-          trade_type: "BUY",
-          quantity: 1,
-          price_usd: 200,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-        {
-          asset_id: "a1",
-          trade_date: "2025-03-10",
-          trade_type: "BUY",
-          quantity: 1,
-          price_usd: 300,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      {
-        granularity: "monthly",
-        today: new Date("2025-04-01"),
-        historicalPricesByAsset: new Map([
-          [
-            "a1",
-            [
-              { observedAt: "2025-02-28T20:00:00.000Z", priceUsd: 110 },
-              { observedAt: "2025-03-31T20:00:00.000Z", priceUsd: 115 },
-            ],
-          ],
-        ]),
-      },
-    );
-    const feb = result.points.find((p) => p.date === "2025-02-28");
-    const mar = result.points.find((p) => p.date === "2025-03-31");
-    expect(feb?.valueUsd).toBe(220);
-    expect(mar?.valueUsd).toBe(345);
-    expect(result.isEstimated).toBe(false);
-  });
-
-  it("falls back to trade price when no history", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-01",
-          trade_type: "BUY",
-          quantity: 2,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      {
-        granularity: "monthly",
-        today: new Date("2025-03-01"),
-      },
-    );
-    const feb = result.points.find((p) => p.date === "2025-02-28");
-    expect(feb?.valueUsd).toBe(200);
-    expect(result.isEstimated).toBe(true);
-  });
-
-  it("does not corrupt the fallback price with a DIVIDEND", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-01",
-          trade_type: "BUY",
-          quantity: 1,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-20",
-          trade_type: "DIVIDEND",
-          quantity: 0,
-          price_usd: 0,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      {
-        granularity: "monthly",
-        today: new Date("2025-03-15"),
-      },
-    );
-    const feb = result.points.find((p) => p.date === "2025-02-28");
-    expect(feb?.valueUsd).toBe(100);
-  });
-
-  it("marks the series as not estimated when fully historical", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-01",
-          trade_type: "BUY",
-          quantity: 1,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      {
-        granularity: "monthly",
-        today: new Date("2025-03-01"),
-        historicalPricesByAsset: new Map([
-          [
-            "a1",
-            [
-              { observedAt: "2025-02-28T20:00:00.000Z", priceUsd: 110 },
-            ],
-          ],
-        ]),
-      },
-    );
-    expect(result.isEstimated).toBe(false);
-  });
-
-  it("marks the series as estimated when fallback is used", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-02-01",
-          trade_type: "BUY",
-          quantity: 1,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      {
-        granularity: "monthly",
-        today: new Date("2025-03-01"),
-      },
-    );
-    expect(result.isEstimated).toBe(true);
-  });
-
-  it("carries forward the last value into a gap bucket", () => {
-    const result = buildPortfolioValueSeries(
-      [
-        {
-          asset_id: "a1",
-          trade_date: "2025-01-05",
-          trade_type: "BUY",
-          quantity: 10,
-          price_usd: 100,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-        {
-          asset_id: "a1",
-          trade_date: "2025-03-10",
-          trade_type: "BUY",
-          quantity: 5,
-          price_usd: 200,
-          commission_usd: 0,
-          deleted_at: null,
-        },
-      ],
-      {
-        granularity: "monthly",
-        today: new Date("2025-04-01"),
-      },
-    );
-    const jan = result.points.find((p) => p.date === "2025-01-31");
-    const feb = result.points.find((p) => p.date === "2025-02-28");
-    const mar = result.points.find((p) => p.date === "2025-03-31");
-    expect(jan?.valueUsd).toBe(1000);
-    expect(feb?.valueUsd).toBe(1000);
-    expect(mar?.valueUsd).toBe(3000);
+  it("usa como máximo siete días civiles de histórico y no reemplaza el precio con una salida de títulos", () => {
+    const today = new Date("2025-03-01");
+    const trades = [trade("2025-01-05", { trade_type: "TRANSFER_IN", price_usd: "10" }),
+      trade("2025-02-10", { trade_type: "TRANSFER_OUT", price_usd: "900", quantity: "1" })];
+    const result = buildPortfolioValueSeries(trades, { today, to: "2025-02-28", historicalPricesByAsset: new Map([[asset, [
+      { observedAt: "2025-01-24T00:00:00Z", priceUsd: 20 },
+      { observedAt: "2025-02-20T23:59:59Z", priceUsd: 30 },
+    ]]]) });
+    expect(result.points.map(({ valueUsd }) => valueUsd)).toEqual([200, 90]);
+    expect(result.cuts.map(({ quality }) => quality)).toEqual(["market", "estimated"]);
   });
 });

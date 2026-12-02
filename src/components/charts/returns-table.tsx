@@ -111,7 +111,7 @@ export function ReturnsTable({ initial }: ReturnsTableProps) {
             <thead>
               <tr className="border-b border-border-subtle text-left text-xs font-semibold uppercase tracking-wider text-text-muted">
                 <th scope="col" className="pb-2">{labels.returnsLabel}</th>
-                {(annual ? [labels.returnsInvested, labels.returnsActual] : [labels.returnsCost, labels.returnsPositionValue,
+                {(annual ? [labels.monthly.openingValue, labels.monthly.closingValue] : [labels.returnsCost, labels.returnsPositionValue,
                   labels.returnsRealized, labels.returnsUnrealized, labels.returnsTotal]).map((label) =>
                   <th key={label} scope="col" className="px-2 pb-2 text-right whitespace-nowrap">{label}</th>)}
                 <th scope="col" className="px-2 pb-2 text-right whitespace-nowrap">{labels.returnsPct}</th>
@@ -122,7 +122,6 @@ export function ReturnsTable({ initial }: ReturnsTableProps) {
                 <tr
                   key={row.key}
                   className="border-b border-border-subtle"
-                  title={`${labels.returnsRealized}: ${usdFormatter.format(row.realizedPnlUsd)}\n${labels.returnsUnrealized}: ${usdFormatter.format(row.unrealizedPnlUsd)}`}
                 >
                   <th scope="row" className="py-2 text-left font-medium text-text-primary">{row.label}</th>
                   <td className="py-2 text-right font-mono text-text-secondary">
@@ -133,8 +132,8 @@ export function ReturnsTable({ initial }: ReturnsTableProps) {
                       {usdFormatter.format(row.actualUsd)}
                     </span>
                   </td>
-                  <td className={`py-2 text-right font-mono ${pnlToneClass(row.returnPct)}`}>
-                    {pctFormatter.format(row.returnPct / 100)}
+                  <td className={`py-2 text-right font-mono ${pnlToneClass(row.adjustedReturnPct ?? 0)}`}>
+                    {row.adjustedReturnPct == null ? labels.metricUnavailable : pctFormatter.format(row.adjustedReturnPct / 100)}
                   </td>
                 </tr>
               )) : data.rows.map((row) => (

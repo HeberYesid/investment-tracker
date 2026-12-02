@@ -40,7 +40,10 @@ function workerFixture(kind: typeof workers[number], failWork = false, tradeAsse
   const activeAsset = { asset_id: "asset-a", assets: { yahoo_symbol: "SYNTH", ticker: "SYNTH" } };
   const benchmark = { id: "benchmark", ticker: "^GSPC", yahoo_symbol: "^GSPC" };
 
-  const client = { from: (table: string) => {
+  const client = { rpc: async (_name: string, args: { p_asset_id: string; p_points: unknown[] }) => {
+    inserts.push({ table: "market_prices", values: { asset_id: args.p_asset_id } });
+    return { data: { inserted: args.p_points.length, rejected: 0 }, error: null };
+  }, from: (table: string) => {
     let values: Record<string, unknown> = {};
     let inserting = false;
     let head = false;
@@ -77,7 +80,8 @@ function workerFixture(kind: typeof workers[number], failWork = false, tradeAsse
       insert: (data: typeof values) => { values = data; inserting = true; return chain; },
       eq: (key: string, value: unknown) => { filters[key] = value; return chain; },
       select: (_fields: string, options?: { head?: boolean }) => { head = Boolean(options?.head); return chain; },
-      is: () => chain, gte: () => chain, order: () => chain, limit: () => chain, or: () => chain,
+      is: () => chain, in: () => chain, gte: () => chain, lt: () => chain, order: () => chain, limit: () => chain, or: () => chain,
+      range: async (from: number) => from === 0 ? execute() : { data: [], error: null },
       maybeSingle: async () => execute(),
       then: (resolve: (result: FixtureResult) => void) => resolve(execute()),
     };
@@ -95,7 +99,7 @@ describe("símbolos del catálogo en los workers de precios", () => {
     const { runs, inserts } = workerFixture(kind, false, [legacy, pending, linked]);
     fetchMock.mockImplementation(async () => Response.json({ chart: { result: [{
       meta: { regularMarketPrice: 200, currency: "USD" }, timestamp: [1736942400],
-      indicators: { adjclose: [{ adjclose: [80] }] },
+      indicators: { quote: [{ close: [80] }] },
     }] } }));
 
     const response = await handlers[workers.indexOf(kind)](new Request("http://localhost/fixture", { method: "POST", body: JSON.stringify({ runId }) }));
@@ -115,7 +119,7 @@ describe("sincronización de cotizaciones solo con Yahoo", () => {
   ];
   const yahooQuote = () => Response.json({ chart: { result: [{
     meta: { regularMarketPrice: 200, currency: "USD" }, timestamp: [1736942400],
-    indicators: { adjclose: [{ adjclose: [80] }] },
+    indicators: { quote: [{ close: [80] }] },
   }] } });
 
   it.each([

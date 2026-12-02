@@ -24,7 +24,7 @@ import { invalidateCacheTag } from "../_shared/invalidate-cache.ts";
 import {
   backfillAssetHistory,
   listActiveAssetSymbols,
-} from "../../../src/lib/dashboard/asset-prices-history.ts";
+} from "../_shared/asset-prices-history.ts";
 
 const HISTORY_RANGE = "2y";
 const HISTORY_INTERVAL = "1d";
@@ -79,7 +79,7 @@ Deno.serve(async (request: Request) => {
     const errors: Array<{ assetId: string; symbol: string; message: string }> = [];
 
     for (const asset of assets) {
-      const symbol = asset.yahoo_symbol ?? asset.ticker;
+      const symbol = asset.symbol;
       const result = await backfillAssetHistory(supabase, asset, {
         range: HISTORY_RANGE,
         interval: HISTORY_INTERVAL,
@@ -87,7 +87,6 @@ Deno.serve(async (request: Request) => {
       });
       if (result.message) {
         errors.push({ assetId: asset.asset_id, symbol, message: result.message });
-        continue;
       }
       if (result.inserted > 0) {
         assetsProcessed += 1;
@@ -96,7 +95,7 @@ Deno.serve(async (request: Request) => {
 
     await recordRunSuccess(supabase, runId, { assetsProcessed });
 
-    await invalidateCacheTag("asset-prices-history");
+    await Promise.all([invalidateCacheTag("asset-prices-history"), invalidateCacheTag("market-prices")]);
 
     return jsonResponse({ runId, assetsProcessed, errors });
   } catch (err) {

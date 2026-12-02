@@ -19,6 +19,7 @@ function mockAdvanced(overrides: Partial<{
   evolution: unknown;
   returns: unknown;
   snapshot: unknown;
+  comparison: unknown;
 }> = {}) {
   vi.doMock("./use-advanced-data", () => ({
     useAdvancedData: () => ({
@@ -30,6 +31,7 @@ function mockAdvanced(overrides: Partial<{
         evolution: overrides.evolution ?? null,
         returns: overrides.returns ?? null,
         snapshot: overrides.snapshot ?? null,
+        comparison: overrides.comparison ?? null,
       },
       reload: reloadMock,
     }),
@@ -89,6 +91,7 @@ describe("AvanzadoPageClient", () => {
   it("renders summary, benchmark, distribution, and returns when payload is ready", async () => {
     mockAdvanced({
       summary: readySummary,
+      comparison: { points: [], years: [], summary: null },
       evolution: {
         points: [
           { date: "2024-01-01", valueUsd: 1000 },

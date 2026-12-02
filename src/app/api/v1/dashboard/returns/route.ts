@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { aggregateCurrentReturns } from "@/lib/calculations/current-valuation";
-import { computeAnnualReturnsFromSeries } from "@/lib/calculations/returns-aggregation";
-import { buildPortfolioValueSeries } from "@/lib/calculations/evolution";
+import { projectHistoricalPerformance } from "@/lib/calculations/historical-performance";
+import { projectEvolution } from "@/lib/dashboard/history";
 import { buildDashboardValuation } from "@/lib/dashboard/current";
 import { badRequest, serverError, validationError } from "@/lib/api/errors";
 import { requireApiUserWithPortfolio } from "@/lib/api/auth";
-import { groupHistoricalPricesByAsset, loadDashboardData } from "@/lib/dashboard/loader";
+import { loadDashboardData } from "@/lib/dashboard/loader";
 import { ReturnsQuery } from "@/lib/validations/dashboard";
 
 export async function GET(request: NextRequest) {
@@ -29,13 +29,9 @@ export async function GET(request: NextRequest) {
 
     const { groupBy } = parsed.data;
     if (groupBy === "year") {
-      const historicalPricesByAsset = groupHistoricalPricesByAsset(
-        data.historicalPrices,
-      );
-      const series = buildPortfolioValueSeries(data.trades, {
-        historicalPricesByAsset,
-      });
-      return NextResponse.json({ groupBy, rows: computeAnnualReturnsFromSeries(series.points) });
+      const now = new Date();
+      const series = projectEvolution(data, { today: now });
+      return NextResponse.json({ groupBy, rows: projectHistoricalPerformance(series, data.ledgerTrades, [], now).annualRows });
     }
 
     return NextResponse.json(aggregateCurrentReturns(buildDashboardValuation(data), groupBy));

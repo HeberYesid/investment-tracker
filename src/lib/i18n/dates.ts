@@ -3,6 +3,14 @@ const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numer
 const clock = new Intl.DateTimeFormat("es-CO", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const shortDate = new Intl.DateTimeFormat("es-CO", { timeZone: zone, day: "numeric", month: "short" });
 const relativeDay = new Intl.RelativeTimeFormat("es-CO", { numeric: "auto" });
+const civilLong = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+const civilShort = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", month: "short", year: "2-digit" });
+
+export function formatCivilDateEs(value: unknown, short = false): string {
+  if (typeof value !== "string") return "";
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? (short ? civilShort : civilLong).format(time) : "";
+}
 
 export function formatQuoteDateEs(iso: string): string {
   const date = new Date(iso);

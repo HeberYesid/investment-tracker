@@ -189,16 +189,15 @@ export function AvanzadoPageClient({
           </section>
         )}
 
-        {payload.evolution && payload.snapshot?.benchmark && (
+        {payload.comparison && payload.snapshot?.benchmark && (
           <BenchmarkChart
-            evolution={payload.evolution}
+            comparison={payload.comparison}
             benchmark={payload.snapshot.benchmark}
           />
         )}
-        {payload.evolution && payload.snapshot?.benchmark && (
+        {payload.comparison && payload.snapshot?.benchmark && (
           <BenchmarkReturnsTable
-            evolution={payload.evolution}
-            benchmark={payload.snapshot.benchmark}
+            comparison={payload.comparison}
           />
         )}
         {payload.distribution && <DistributionChart initial={payload.distribution} />}

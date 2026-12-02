@@ -123,7 +123,7 @@ async function waitForNext(child, origin, instance, deadline, signal, onOwnedLis
   throw new PreviewError("Next no quedó listo dentro del plazo");
 }
 
-async function openChrome(workspace, origin, backend, { headless, timeout }) {
+async function openChrome(workspace, origin, backend, { headless, timeout, bundledChromium }) {
   const env = createProcessEnvironment(workspace);
   if (process.platform === "win32") {
     // Chrome resuelve por sí mismo las carpetas de Windows. Redefinirlas activa
@@ -139,6 +139,7 @@ async function openChrome(workspace, origin, backend, { headless, timeout }) {
     args: ["--disable-quic", "--disable-background-networking",
       "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
   };
+  if (bundledChromium) return chromium.launchPersistentContext(workspace.profile, options);
   try {
     return await chromium.launchPersistentContext(workspace.profile, { ...options, channel: "chrome" });
   } catch (error) {
@@ -164,7 +165,7 @@ function processExists(pid) {
   }
 }
 
-export async function startPreview({ projectRoot = root, startupTimeoutMs = 120_000, headless = false, signal, log = logLine } = {}) {
+export async function startPreview({ projectRoot = root, startupTimeoutMs = 120_000, headless = false, signal, log = logLine, charts = false } = {}) {
   let workspace, backend, next, nextClosed, context, chromePid, origin, ownedApp = false, closing;
   let stage = "Preparar copia aislada";
   const browserOrigins = new Set();
@@ -230,7 +231,7 @@ export async function startPreview({ projectRoot = root, startupTimeoutMs = 120_
     workspace = await createPreviewWorkspace(projectRoot);
     remaining();
     stage = "Arrancar doble HTTP";
-    backend = await startPreviewBackend();
+    backend = await startPreviewBackend({ charts });
     log(`Doble sintético ${backend.origin}; PID ${process.pid}; ${new Date().toISOString()}`);
     const health = await probe(backend.origin, "/ready", AbortSignal.timeout(Math.min(remaining(), 2000)));
     if (health.status !== 200) throw new PreviewError("Doble HTTP no disponible");
@@ -255,7 +256,7 @@ export async function startPreview({ projectRoot = root, startupTimeoutMs = 120_
     log(`Next dev ${origin}; PID ${next.pid}; next dev --webpack --hostname 127.0.0.1 --port ${port}; ${new Date().toISOString()}`);
     await waitForNext(next, origin, instance, deadline, signal, () => { ownedApp = true; });
     stage = "Abrir Chrome local (o Chromium de Playwright ya instalado)";
-    context = await openChrome(workspace, origin, backend, { headless, timeout: Math.min(15_000, remaining()) });
+    context = await openChrome(workspace, origin, backend, { headless, timeout: Math.min(25_000, remaining()), bundledChromium: charts });
     const page = context.pages()[0] ?? await context.newPage();
     const cdp = await context.browser().newBrowserCDPSession();
     const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");

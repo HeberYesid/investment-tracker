@@ -43,11 +43,15 @@ export async function backfillBenchmarkHistory(
     const message = err instanceof Error ? err.message : String(err);
     return { inserted: 0, skipped: 0, message: `Yahoo fetchHistory failed: ${message}` };
   }
+  if (history.currency !== "USD") {
+    return { inserted: 0, skipped: history.points.length, message: "El histórico del S&P 500 debe cotizar en USD" };
+  }
 
   const { data: existing, error: existingError } = await supabase
     .from("market_prices")
     .select("observed_at")
     .eq("asset_id", assetId)
+    .eq("source", "BENCHMARK_HISTORY")
     .order("observed_at", { ascending: false });
   if (existingError) {
     return { inserted: 0, skipped: 0, message: existingError.message };
@@ -68,10 +72,11 @@ export async function backfillBenchmarkHistory(
     delayed_until: string | null;
   }> = [];
   let skipped = 0;
+  const today = new Date().toISOString().slice(0, 10);
 
   for (const point of history.points) {
     const day = utcDayKey(point.date);
-    if (seenDays.has(day)) {
+    if (day >= today || seenDays.has(day)) {
       skipped += 1;
       continue;
     }

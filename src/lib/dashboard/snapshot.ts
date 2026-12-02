@@ -113,10 +113,11 @@ export function buildBenchmarkSeries(
   now: Date = new Date(),
   staleMs: number = STALE_HISTORY_MS,
 ): BenchmarkSeries | null {
-  if (prices.length < 2) return null;
-  const sorted = [...prices].sort((a, b) =>
+  const sorted = prices.filter(({ observed_at, price_usd }) => Number(price_usd) > 0 &&
+    Number.isFinite(Number(price_usd)) && Date.parse(observed_at) <= now.getTime()).sort((a, b) =>
     a.observed_at < b.observed_at ? -1 : 1,
   );
+  if (sorted.length < 2) return null;
   const firstPrice = Number(sorted[0].price_usd);
   if (!Number.isFinite(firstPrice) || firstPrice <= 0) return null;
   const points: BenchmarkPoint[] = sorted.map((row) => ({
@@ -147,7 +148,9 @@ export function dedupBenchmarkRowsPerUtcDay(rows: BenchmarkRow[]): BenchmarkRow[
     a.observed_at < b.observed_at ? 1 : -1,
   );
   for (const row of sortedDesc) {
-    const day = row.observed_at.slice(0, 10);
+    const time = Date.parse(row.observed_at);
+    if (!Number.isFinite(time)) continue;
+    const day = new Date(time).toISOString().slice(0, 10);
     if (!seen.has(day)) {
       seen.set(day, row);
     }
@@ -183,6 +186,7 @@ async function fetchBenchmarkRawDataInner(): Promise<BenchmarkRawData> {
       .select("observed_at, price_usd")
       .eq("asset_id", assetId)
       .eq("source", "BENCHMARK_HISTORY")
+      .eq("currency", "USD")
       .order("observed_at", { ascending: false })
       .limit(BENCHMARK_HISTORY_LIMIT),
     supabase
@@ -190,6 +194,7 @@ async function fetchBenchmarkRawDataInner(): Promise<BenchmarkRawData> {
       .select("observed_at, price_usd")
       .eq("asset_id", assetId)
       .eq("source", "BENCHMARK")
+      .eq("currency", "USD")
       .order("observed_at", { ascending: false })
       .limit(BENCHMARK_INTRADAY_LIMIT),
   ]);
@@ -203,7 +208,11 @@ async function fetchBenchmarkRawDataInner(): Promise<BenchmarkRawData> {
 
   const merged = dedupBenchmarkRowsPerUtcDay([
     ...((historyResult.data ?? []) as BenchmarkRow[]),
-    ...((intradayResult.data ?? []) as BenchmarkRow[]),
+    ...((intradayResult.data ?? []) as BenchmarkRow[]).filter(({ observed_at }) => {
+      // El precio intradía solo complementa el corte parcial, no los cierres anteriores.
+      const instant = Date.parse(observed_at);
+      return Number.isFinite(instant) && new Date(instant).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+    }),
   ]);
 
   return { rows: merged };

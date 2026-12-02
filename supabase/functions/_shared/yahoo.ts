@@ -46,12 +46,14 @@ type ChartResponse = {
   };
 };
 
+const denoEnv = (globalThis as typeof globalThis & { Deno?: { env: { get(name: string): string | undefined } } }).Deno?.env;
+
 export function getYahooBaseUrl(): string {
-  return Deno.env.get("MARKET_DATA_YAHOO_BASE_URL") ?? DEFAULT_BASE_URL;
+  return denoEnv?.get("MARKET_DATA_YAHOO_BASE_URL") ?? DEFAULT_BASE_URL;
 }
 
 export function getUserAgent(): string {
-  return Deno.env.get("MARKET_DATA_USER_AGENT") ?? DEFAULT_USER_AGENT;
+  return denoEnv?.get("MARKET_DATA_USER_AGENT") ?? DEFAULT_USER_AGENT;
 }
 
 export function parseChartResponse(symbol: string, json: unknown): YahooProviderResult {
@@ -121,7 +123,8 @@ export async function fetchYahooQuote(symbol: string): Promise<YahooProviderResu
 
 export type YahooHistoryPoint = {
   observedAt: string;
-  priceUsd: number;
+  price: number;
+  currency: "USD" | "COP";
 };
 
 export type YahooHistoryResult =
@@ -134,7 +137,7 @@ type ChartHistoryResponse = {
       meta?: { symbol?: string; currency?: string };
       timestamp?: number[];
       indicators?: {
-        adjclose?: Array<{ adjclose?: Array<number | null> }>;
+        quote?: Array<{ close?: Array<number | null> }>;
       };
     }>;
     error?: { code?: string; description?: string } | null;
@@ -147,20 +150,26 @@ export function parseChartHistoryResponse(symbol: string, json: unknown): YahooH
   if (!result) {
     return { ok: false, error: { code: "PERMANENT", message: "Yahoo: no result in chart history response" } };
   }
+  const currency = result.meta?.currency;
+  if (currency !== "USD" && currency !== "COP") {
+    return { ok: false, error: { code: "PERMANENT", message: `Yahoo: moneda histórica no compatible para ${symbol}` } };
+  }
   const timestamps = result.timestamp ?? [];
-  const adjclose = result.indicators?.adjclose?.[0]?.adjclose ?? [];
-  if (timestamps.length === 0 || adjclose.length !== timestamps.length) {
+  const closes = result.indicators?.quote?.[0]?.close ?? [];
+  if (timestamps.length === 0 || closes.length !== timestamps.length) {
     return { ok: false, error: { code: "PERMANENT", message: `Yahoo: missing history series for ${symbol}` } };
   }
   const points: YahooHistoryPoint[] = [];
   for (let i = 0; i < timestamps.length; i += 1) {
     const ts = timestamps[i];
-    const value = adjclose[i];
-    if (typeof ts !== "number" || !Number.isFinite(ts)) continue;
+    const value = closes[i];
+    const observedAt = new Date(typeof ts === "number" ? ts * 1000 : NaN);
+    if (!Number.isFinite(observedAt.getTime())) continue;
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
     points.push({
-      observedAt: new Date(ts * 1000).toISOString(),
-      priceUsd: value,
+      observedAt: observedAt.toISOString(),
+      price: value,
+      currency,
     });
   }
   if (points.length === 0) {

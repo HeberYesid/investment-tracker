@@ -53,7 +53,7 @@ export const lightChartPalette: ChartPalette = {
   primary: "#0f172a",
   primaryFillFrom: "#0f172a",
   primaryFillTo: "#0f172a",
-  benchmark: "#10b981",
+  benchmark: "#047857",
   benchmarkDash: "4 2",
   tooltipBg: "#ffffff",
   tooltipBorder: "#e2e8f0",

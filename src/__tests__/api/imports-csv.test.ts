@@ -136,7 +136,7 @@ describe("cierre_con_fee_persistido_muestra_18_por_dos_entradas", () => {
       const chain = {
         select: (projection?: string) => {
           if (table === "trades" && projection?.includes("quantity::text")) {
-            result = { data: trades.map((row) => ({ ...row, quantity: String(row.quantity), price_usd: String(row.price_usd), commission_usd: String(row.commission_usd) })), error: null };
+            result = { data: trades.map((row) => ({ ...row, quantity: String(row.quantity), price_usd: String(row.price_usd), commission_usd: String(row.commission_usd) })), count: trades.length, error: null };
           }
           return chain;
         }, eq: () => chain, is: () => chain, or: () => chain,

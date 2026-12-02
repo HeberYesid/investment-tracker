@@ -1,7 +1,9 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import type { MouseEvent } from "react";
+import { getDashboardLabels } from "@/lib/i18n/dashboard";
+
+const labels = getDashboardLabels();
 
 export function ChartExportButton({
   exporting,
@@ -10,18 +12,14 @@ export function ChartExportButton({
   exporting: boolean;
   onExport: () => void;
 }) {
-  const handleDownload = (e: MouseEvent) => {
-    e.preventDefault();
-    onExport();
-  };
-
   return (
     <Button
       size="sm"
       variant="secondary"
-      onClick={handleDownload}
+      type="button"
+      onClick={onExport}
       disabled={exporting}
-      aria-label={exporting ? "Exportando..." : "Descargar grafico"}
+      aria-label={exporting ? labels.chartExporting : labels.chartDownload}
       className="text-xs"
     >
       {exporting ? "..." : "PNG"}
