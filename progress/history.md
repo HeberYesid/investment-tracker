@@ -60,3 +60,8 @@
 
 - Añadidos el acceso por contraseña y su configuración o recuperación por correo. Ambos métodos conservan la identidad, el portafolio y los permisos de la cuenta. El cambio de contraseña exige un permiso vinculado a la sesión y al intento verificados.
 - 11/11 tareas completadas; revisión independiente y `node init-full.mjs` aprobados. Playwright: 9/9 de autenticación y 5/5 del piloto contra el build, Supabase y Mailpit efímeros. La configuración hospedada y el gestor de contraseñas siguen sin verificarse. [Evidencia y trazabilidad](impl_email-password-sign-in.md#evidencia-local--2026-12-01).
+
+<!-- SESIÓN: 2026-12-01 | Feature: monthly-summary-cop | Agente: opencode | Resultado: done -->
+
+- El resumen mensual valora posiciones en COP con cierres ajustados verificados y la TRM del día. El despacho histórico exige una credencial de un solo uso; la serie mensual permanece separada del gráfico.
+- 6/6 tareas, revisión independiente, `node init-full.mjs` y Chromium 4/4 con build y Postgres locales aprobados. [Evidencia y trazabilidad](impl_monthly-summary-cop.md#evidencia-y-recuperación).

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "playwright/test";
@@ -43,7 +44,7 @@ function localClients(baseURL: string | undefined) {
 const monthlyTest = test.extend<{
   portfolioFixture: {
     opening: string; start: string; end: string; emptyId: string; firstId: string; secondId: string;
-    futureId: string; partialId: string; signInWithoutPortfolio: () => Promise<void>;
+    futureId: string; partialId: string; addCopPosition: () => Promise<string>; signInWithoutPortfolio: () => Promise<void>;
   };
 }>({
   portfolioFixture: async ({ page, baseURL }, provide) => {
@@ -99,6 +100,15 @@ const monthlyTest = test.extend<{
       await page.route("**/api/v1/admin/sync/run", (route) => route.abort());
       await signIn(page, account.email, account.password);
       await provide({ opening, start, end, firstId, secondId, emptyId, futureId, partialId,
+        addCopPosition: async () => {
+          const { data: cop, error } = await admin.from("assets").select("id").eq("yahoo_symbol", "ECOPETROL.CL").single();
+          if (error || !cop) throw new Error("Falta la referencia COP de la semilla local.");
+          expect((await admin.from("trades").insert({
+            ...buy(secondId, opening, 10), asset_id: cop.id, price_original: 4000, currency_original: "COP",
+            fx_rate_to_usd: 0.00025, price_usd: 1, total_invested_usd: 10,
+          })).error).toBeNull();
+          return cop.id as string;
+        },
         signInWithoutPortfolio: async () => {
           const other = await syntheticAccount();
           expect((await admin.from("portfolios").delete().eq("id", other.portfolioId).eq("user_id", other.id)).error).toBeNull();
@@ -108,8 +118,12 @@ const monthlyTest = test.extend<{
       });
     } finally {
       const result = await admin.from("market_prices").delete().in("id", quoteIds);
-      const users = await Promise.all(cleanupUsers.map((id) => admin.auth.admin.deleteUser(id)));
-      if (result.error || users.some(({ error }) => error)) throw new Error("No se pudieron limpiar todas las filas de prueba del stack efímero.");
+      const failures = result.error ? [`cotizaciones: ${result.error.code}`] : [];
+      for (const id of cleanupUsers) {
+        const { error } = await admin.auth.admin.deleteUser(id);
+        if (error) failures.push(`cuenta: ${error.code ?? error.status}`);
+      }
+      if (failures.length) throw new Error(`No se pudieron limpiar todas las filas del stack efímero (${failures.join(", ")}).`);
     }
   },
 });
@@ -217,4 +231,73 @@ monthlyTest("mantiene lectura móvil y orden de teclado", async ({ page, portfol
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await summaryCard(page).screenshot({ path: info.outputPath("resumen-oscuro.png") });
+});
+
+monthlyTest("valora COP tras ejecutar y repetir la sincronización histórica local", async ({ page, baseURL, portfolioFixture }, info) => {
+  const { admin } = localClients(baseURL);
+  const { opening, end, firstId, secondId, addCopPosition } = portfolioFixture;
+  const assetId = await addCopPosition();
+  const origin = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const runtime = process.env.MONTHLY_E2E_DENO;
+  const container = process.env.MONTHLY_E2E_DB_CONTAINER;
+  if (!runtime || !container || !/^supabase_db_it-ci-[0-9a-f-]+$/.test(container)) {
+    throw new Error("Falta el runtime Deno o el contenedor del piloto local.");
+  }
+  const sync = () => {
+    // Capturar el trabajo de pg_net dentro de la transacción para entregarlo solo al handler local.
+    const dispatch = execFileSync("docker", ["exec", "-i", container, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "supabase_admin", "-d", "postgres"], {
+      input: `begin;
+        insert into public.sync_settings (key, value) values
+          ('EDGE_FUNCTION_BASE', 'http://127.0.0.1'), ('SUPABASE_ANON_KEY', 'local-test') on conflict (key) do nothing;
+        set local role service_role;
+        select public.enqueue_sync_run('PRICES_HISTORY') as run_id \\gset
+        reset role;
+        delete from net.http_request_queue
+        where url = 'http://127.0.0.1/functions/v1/sync-asset-prices-history'
+          and convert_from(body, 'UTF8')::jsonb ->> 'runId' = :'run_id'
+        returning json_build_object('runId', :'run_id', 'token', headers ->> 'x-sync-dispatch-token');
+        commit;`, encoding: "utf8", timeout: 10_000, stdio: ["pipe", "pipe", "pipe"],
+    }).trim();
+    if (!dispatch) throw new Error("Postgres no produjo el despacho histórico local.");
+    const output = execFileSync(runtime, ["run", "--no-lock", "--node-modules-dir=manual", "--allow-env",
+      `--allow-net=${new URL(origin).host}`, "tests/e2e/fixtures/monthly-history.ts", origin, opening, end], {
+      env: {
+        ...process.env, SUPABASE_URL: origin, APP_URL: "", ADMIN_CACHE_TOKEN: "",
+        MARKET_DATA_YAHOO_BASE_URL: "http://yahoo.test", MARKET_DATA_TRM_BASE_URL: "http://trm.test",
+      }, input: dispatch, encoding: "utf8", timeout: 40_000,
+    });
+    return JSON.parse(output) as { runId: string; errors: Array<{ assetId: string | null; message: string }> };
+  };
+  const providerRequests: string[] = [];
+  page.on("request", (request) => {
+    const { hostname } = new URL(request.url());
+    if (/(?:yahoo\.com|datos\.gov\.co|yahoo\.test|trm\.test)$/.test(hostname)) providerRequests.push(hostname);
+  });
+  await page.goto("/");
+  if (await page.getByLabel("Portafolio activo").inputValue() !== secondId) await switchPortfolio(page, secondId);
+  await expect(summaryCard(page).getByText("No disponible", { exact: true })).toHaveCount(3);
+  await expect(summaryCard(page).getByText(/Falta una cotización histórica verificable/)).toHaveCount(2);
+
+  for (const attempt of [1, 2]) {
+    const { runId, errors } = sync();
+    expect(errors.filter(({ assetId: failedAsset }) => failedAsset === assetId || failedAsset === null)).toEqual([]);
+    expect(await admin.from("market_sync_runs").select("kind,status,dispatch_token_hash").eq("id", runId).single()).toMatchObject({
+      data: { kind: "PRICES_HISTORY", status: "SUCCESS", dispatch_token_hash: null }, error: null,
+    });
+    expect(await admin.from("monthly_cop_prices").select("quote_date,price_usd::text").eq("asset_id", assetId).order("quote_date")).toMatchObject({
+      data: [{ quote_date: opening, price_usd: "1.00000000" }, { quote_date: end, price_usd: "2.00000000" }], error: null,
+    });
+    await page.reload();
+    for (const [value, signed] of [[310, false], [350, false], [40, true]] as const) {
+      await expect(amount(page, value, signed)).toBeVisible();
+    }
+    await expect(summaryCard(page).getByText(/TRM de la Superintendencia Financiera de Colombia/)).toBeVisible();
+    await expect(summaryCard(page).getByText("Compras", { exact: true }).locator("+ dd")).toHaveText("0");
+    if (attempt === 2) await summaryCard(page).screenshot({ path: info.outputPath("resumen-cop.png") });
+  }
+  await switchPortfolio(page, firstId);
+  await expect(amount(page, 1_320)).toBeVisible();
+  await expect(amount(page, 350)).toHaveCount(0);
+  await expect(summaryCard(page).getByText(/TRM de la Superintendencia/)).toHaveCount(0);
+  expect(providerRequests).toEqual([]);
 });

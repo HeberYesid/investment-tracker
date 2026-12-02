@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { DashboardDataWithLedger } from "@/lib/dashboard/loader";
 import type { LedgerAsset } from "@/lib/calculations/position-ledger";
@@ -13,7 +13,8 @@ const serviceClient = vi.hoisted(() => ({} as SupabaseClient));
 
 vi.mock("@/lib/supabase/server", () => ({ createServiceSupabaseClient: () => serviceClient }));
 
-vi.mock("@/lib/dashboard/loader", () => ({
+vi.mock("@/lib/dashboard/loader", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/dashboard/loader")>(),
   loadDashboardData: (...args: unknown[]) => loadDashboardDataMock(...args),
   groupHistoricalPricesByAsset: (rows: unknown) =>
     groupHistoricalPricesByAssetMock(rows),
@@ -244,6 +245,64 @@ describe("loadDashboardAggregate", () => {
     loadDashboardDataMock.mockRejectedValueOnce(new Error("falló el tablero"));
     await expect(loadDashboardAggregate(PORTFOLIO_ID, supabase, "full", monthly)).rejects.toThrow("falló el tablero");
     expect(loadMonthlyClosingPricesMock).not.toHaveBeenCalled();
+  });
+
+  it("valora una cartera mixta solo con cierres del vínculo vigente y conserva el resto del agregado", async () => {
+    const copId = "30000000-0000-4000-8000-000000000002";
+    const data = buildDashboardData();
+    const [buy] = data.ledgerTrades;
+    const copBuy = { ...buy, id: "50000000-0000-4000-8000-000000000002", asset_id: copId };
+    const copAsset = { ...catalog, id: copId, ticker: "COP", currency: "COP", yahoo_symbol: "CURRENT.CL" };
+    data.ledgerTrades = [{ ...buy, quantity: "2" }, copBuy];
+    data.assets = [catalog, copAsset];
+    data.historicalPrices.push({ asset_id: copId, price_usd: 4000, observed_at: "2026-04-30T15:00:00Z" });
+    loadDashboardDataMock.mockResolvedValue(data);
+    loadSnapshotMock.mockResolvedValue(buildSnapshot());
+    loadMonthlyClosingPricesMock.mockImplementation((_client, { fromInclusive }) => new Map([[assetId, fromInclusive.startsWith("2026-04") ? "100" : "110"], [copId, "4000"]]));
+
+    let supplyVerified = false;
+    const rows = [
+      { quote_date: "2026-04-22", yahoo_symbol: "CURRENT.CL", price_usd: "99" },
+      { quote_date: "2026-04-23", yahoo_symbol: "CURRENT.CL", price_usd: "0.5" },
+      { quote_date: "2026-04-30", yahoo_symbol: "CURRENT.CL", price_usd: "1" },
+      { quote_date: "2026-05-01", yahoo_symbol: "CURRENT.CL", price_usd: "99" },
+      { quote_date: "2026-05-29", yahoo_symbol: "CURRENT.CL", price_usd: "2" },
+      { quote_date: "2026-05-31", yahoo_symbol: "OLD.CL", price_usd: "99" },
+      { quote_date: "2026-06-01", yahoo_symbol: "CURRENT.CL", price_usd: "99" },
+    ];
+    const fetchStored: typeof fetch = async (input, init) => {
+      const url = new URL(new Request(input, init).url);
+      expect(url.pathname).toBe("/rest/v1/monthly_cop_prices");
+      expect(url.searchParams.get("asset_id")).toBe(`eq.${copId}`);
+      const { searchParams } = url;
+      const [from, until] = searchParams.getAll("quote_date").map((filter) => filter.slice(3));
+      return Response.json(supplyVerified ? rows.filter((row) =>
+        row.yahoo_symbol === searchParams.get("yahoo_symbol")?.slice(3) && row.quote_date >= from && row.quote_date < until,
+      ).toReversed().slice(0, 1) : []);
+    };
+    const supabase = createClient("http://127.0.0.1:55421", "local-test", {
+      auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchStored },
+    });
+    const before = await loadDashboardAggregate(PORTFOLIO_ID, supabase, "full", monthly);
+    expect(before.monthlySummary).toMatchObject({ kind: "summary", summary: { openingValueUsd: null, closingValueUsd: null } });
+
+    supplyVerified = true;
+    const { monthlySummary, ...rest } = await loadDashboardAggregate(PORTFOLIO_ID, supabase, "full", monthly);
+    expect(rest).toEqual(await loadDashboardAggregate(PORTFOLIO_ID, supabase));
+    expect(monthlySummary).toMatchObject({ kind: "summary", summary: {
+      openingValueUsd: "210", closingValueUsd: "240", changeUsd: "30", usesHistoricalTrm: true,
+      activity: { BUY: 0, SELL: 0, DIVIDEND: 0, FEE: 0, TRANSFER_IN: 0, TRANSFER_OUT: 0 },
+    } });
+
+    rows.splice(rows.findIndex(({ quote_date }) => quote_date === "2026-05-29"), 1);
+    expect((await loadDashboardAggregate(PORTFOLIO_ID, supabase, "full", monthly)).monthlySummary).toMatchObject({ kind: "summary", summary: {
+      openingValueUsd: "210", closingValueUsd: null, closingReason: "NO_PRICE", changeUsd: null, activity: { BUY: 0, SELL: 0 },
+    } });
+
+    data.ledgerTrades.push({ ...copBuy, id: "50000000-0000-4000-8000-000000000003", trade_date: "2026-05-21", trade_type: "SELL" });
+    expect((await loadDashboardAggregate(PORTFOLIO_ID, supabase, "full", monthly)).monthlySummary).toMatchObject({ kind: "summary", summary: {
+      openingValueUsd: "210", closingValueUsd: "220", changeUsd: "10", activity: { BUY: 0, SELL: 1 },
+    } });
   });
 
   it("verifica la completitud sin inferirla del tamaño de página", async () => {

@@ -1,10 +1,10 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyEmailPasswordSignInTests, verifyRequiredTests } from "./verify-report.mjs";
+import { verifyEmailPasswordSignInTests, verifyMonthlySummaryTests, verifyRequiredTests } from "./verify-report.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const project = `it-ci-${randomUUID().slice(0, 12)}`;
@@ -15,6 +15,7 @@ const mailbox = `http://127.0.0.1:${portBase + 4}`;
 const recoveryCallback = `${site}/auth/callback?flow=recovery`;
 const pilotSpecs = ["tests/e2e/home.spec.ts", "tests/e2e/csv-import.spec.ts"];
 const emailPasswordSpecs = ["tests/e2e/email-password-sign-in.spec.ts"];
+const monthlySpecs = ["tests/e2e/monthly-portfolio-summary.spec.ts"];
 const env = { ...process.env, CI: "true", NEXT_TELEMETRY_DISABLED: "1" };
 for (const key of Object.keys(env)) {
   if (/^(SUPABASE_|NEXT_PUBLIC_)/i.test(key)) delete env[key];
@@ -93,6 +94,7 @@ function reportE2eFailure(reportFile, specs) {
 }
 
 const catalogMigration = "supabase/migrations/0015_secure_shared_asset_catalog.sql";
+const dispatchMigration = "supabase/migrations/0018_authorize_price_history_dispatch.sql";
 const dbContainer = `supabase_db_${project}`;
 
 function containerIds() {
@@ -105,6 +107,40 @@ function postgres(container, sql, label, role = "postgres") {
   }).trim();
 }
 
+async function verifyConcurrentCopInserts(container) {
+  const id = postgres(container, "select id from public.assets where yahoo_symbol = 'ECOPETROL.CL'", "Referencia COP local");
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("No se encontró la referencia COP local.");
+  const insert = `insert into public.monthly_cop_prices
+    (asset_id, yahoo_symbol, quote_date, price_cop, trm, trm_valid_from, trm_valid_to)
+    values ('${id}', 'ECOPETROL.CL', '2000-01-01', 4000, 3000, '2000-01-01', '2000-01-02')
+    on conflict (asset_id, yahoo_symbol, quote_date) do nothing;`;
+  const first = spawn("docker", ["exec", "-i", container, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"], {
+    stdio: ["pipe", "pipe", "pipe"], timeout: 15_000,
+  });
+  console.log(`${new Date().toISOString()} · conexión de concurrencia PostgreSQL · PID ${first.pid} · docker exec psql`);
+  const closed = new Promise((resolve) => first.once("close", resolve));
+  const ready = new Promise((resolve, reject) => {
+    first.once("error", reject);
+    first.once("close", (code) => reject(new Error(`Primera conexión PostgreSQL terminó antes de insertar (${code}).`)));
+    first.stdout.once("data", () => resolve());
+  });
+  first.stdin.on("error", () => {});
+  first.stdin.write(`begin; set local role service_role; ${insert} select 'insertada'; select pg_sleep(2); commit;\n`);
+  first.stdin.end();
+  try {
+    await ready;
+    postgres(container, `set statement_timeout = '5s'; set role service_role; ${insert}`, "Segunda conexión y reintento concurrente");
+    if (await closed !== 0) throw new Error("La primera escritura concurrente no terminó correctamente.");
+    const condition = `asset_id = '${id}' and quote_date = '2000-01-01'`;
+    const result = postgres(container, `set role authenticated; select count(*) || ':' || min(price_usd) from public.monthly_cop_prices where ${condition};`, "Lectura autenticada del cierre único");
+    if (result !== "1:1.33333333") throw new Error("La escritura concurrente no dejó un único cierre válido.");
+    postgres(container, `delete from public.monthly_cop_prices where ${condition};`, "Limpieza de la cotización de concurrencia");
+    console.log("Serie COP: escritura concurrente deduplicada y lectura autenticada verificada.");
+  } finally {
+    await closed;
+  }
+}
+
 function assertMigrationHistory(container, files) {
   const expected = files.map((file) => file.split("/").at(-1).split("_")[0]).join("\n");
   const applied = postgres(container, "select version from supabase_migrations.schema_migrations order by version;", "Lectura del historial de migraciones");
@@ -114,12 +150,13 @@ function assertMigrationHistory(container, files) {
 const args = process.argv.slice(2);
 const prepareOnly = args.length === 1 && args[0] === "--prepare-only";
 const emailPassword = args.length === 1 && args[0] === "--email-password-sign-in";
-const specs = emailPassword ? emailPasswordSpecs : pilotSpecs;
+const monthly = args.length === 1 && args[0] === "--monthly-summary";
+const specs = emailPassword ? emailPasswordSpecs : monthly ? monthlySpecs : pilotSpecs;
 let workdir;
 let started = false;
 try {
-  if (args.length && !prepareOnly && !emailPassword) {
-    throw new Error("Uso: node scripts/ci-e2e/run.mjs [--prepare-only | --email-password-sign-in]");
+  if (args.length && !prepareOnly && !emailPassword && !monthly) {
+    throw new Error("Uso: node scripts/ci-e2e/run.mjs [--prepare-only | --email-password-sign-in | --monthly-summary]");
   }
   if (!Number.isInteger(portBase) || portBase < 1024 || portBase > 65531 || (portBase <= 3100 && portBase + 4 >= 3100)) {
     throw new Error("CI_E2E_SUPABASE_PORT_BASE no define un bloque de puertos válido.");
@@ -139,7 +176,7 @@ try {
   workdir = mkdtempSync(join(tmpdir(), "investment-tracker-ci-"));
   const configDir = join(workdir, "supabase");
   mkdirSync(join(configDir, "migrations"), { recursive: true });
-  const migrations = run("git", ["ls-files", "--", "supabase/migrations"], { capture: true }).trim().split(/\r?\n/).sort();
+  const migrations = run("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "supabase/migrations"], { capture: true }).trim().split(/\r?\n/).sort();
   const split = migrations.indexOf(catalogMigration);
   if (split < 1 || migrations.some((file) => !/^supabase\/migrations\/\d{4}_[a-z0-9_]+\.sql$/i.test(file)) ||
     new Set(migrations.map((file) => file.split("/").at(-1).split("_")[0])).size !== migrations.length) {
@@ -191,10 +228,16 @@ try {
   if (owners.replace(/\r\n/g, "\n") !== "asset_metadata_writer\nasset_catalog_writer") {
     throw new Error("Los propietarios de las funciones del catálogo no son los esperados.");
   }
-  for (const file of migrations.slice(split)) copyFileSync(join(root, file), join(workdir, file));
+  for (const file of migrations.slice(split).filter((file) => file !== dispatchMigration)) copyFileSync(join(root, file), join(workdir, file));
   run("supabase", ["migration", "repair", "0015", "--status", "applied", "--workdir", workdir], { capture: true, label: "Registro local de 0015" });
   if (migrations.length > split + 1) {
     run("supabase", ["migration", "up", "--workdir", workdir], { capture: true, label: "Migraciones posteriores a 0015", migrations: true });
+  }
+  if (migrations.includes(dispatchMigration)) {
+    // El migrador ordinario no es propietario de la cola instalada por pg_net.
+    postgres(container, readFileSync(join(root, dispatchMigration), "utf8"), "Aplicación local de 0018", "supabase_admin");
+    copyFileSync(join(root, dispatchMigration), join(workdir, dispatchMigration));
+    run("supabase", ["migration", "repair", "0018", "--status", "applied", "--workdir", workdir], { capture: true, label: "Registro local de 0018" });
   }
   assertMigrationHistory(container, migrations);
   postgres(container, readFileSync(join(root, "supabase", "seed_demo.sql"), "utf8"), "Seed local de la demo");
@@ -217,6 +260,19 @@ try {
       env.AUTH_RECOVERY_SECRET = randomBytes(32).toString("hex");
       env.CI_E2E_EMAIL_PASSWORD_DB_CONTAINER = dbContainer;
     }
+    if (monthly) {
+      await verifyConcurrentCopInserts(container);
+      const readsQueue = postgres(container, `select bool_or(
+        has_table_privilege(role, 'net.http_request_queue', 'SELECT')
+        or has_any_column_privilege(role, 'net.http_request_queue', 'SELECT')
+      ) from unnest(array['anon', 'authenticated']) as role;`, "Permisos de la cola de pg_net");
+      if (readsQueue !== "f") throw new Error("Un rol web puede leer la cola de pg_net.");
+      env.MONTHLY_E2E_ISOLATED = "1";
+      env.MONTHLY_E2E_DB_CONTAINER = dbContainer;
+      const denoPathExpression = "console.log(Deno.execPath())";
+      env.MONTHLY_E2E_DENO = run("pnpm", ["dlx", "deno@2.1.13", "eval",
+        process.platform === "win32" ? `"${denoPathExpression}"` : denoPathExpression], { capture: true }).trim().split(/\r?\n/).at(-1);
+    }
     run("pnpm", ["build"], { timeout: 240_000 });
     try {
       run("pnpm", ["test:e2e", ...specs, "--reporter=json"], { capture: true, timeout: 240_000 });
@@ -225,7 +281,7 @@ try {
       throw error;
     }
     const report = JSON.parse(readFileSync(env.PLAYWRIGHT_JSON_OUTPUT_FILE, "utf8"));
-    const passed = emailPassword ? verifyEmailPasswordSignInTests(report) : verifyRequiredTests(report);
+    const passed = monthly ? verifyMonthlySummaryTests(report) : emailPassword ? verifyEmailPasswordSignInTests(report) : verifyRequiredTests(report);
     console.log(`E2E: ${passed} pruebas obligatorias aprobadas; ninguna omitida.`);
   }
 } catch (error) {

@@ -37,8 +37,8 @@ function utcDayKey(iso: string): string {
   return iso.slice(0, 10);
 }
 
-function startOfTodayUtc(): string {
-  return new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
+function startOfTodayUtc(now = new Date()): string {
+  return now.toISOString().slice(0, 10) + "T00:00:00.000Z";
 }
 
 export async function listActiveAssetSymbols(
@@ -81,12 +81,13 @@ export async function backfillAssetHistory(
   options: {
     range?: string;
     interval?: string;
+    now?: Date;
     fetchYahooHistory: FetchYahooHistoryFn;
   },
 ): Promise<BackfillResult> {
   const range = options.range ?? "2y";
   const interval = options.interval ?? "1d";
-  const startToday = startOfTodayUtc();
+  const startToday = startOfTodayUtc(options.now);
   const { count: todayHistoryCount, error: gateError } = await supabase
     .from("market_prices")
     .select("id", { count: "exact", head: true })

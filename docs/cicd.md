@@ -14,11 +14,13 @@ pnpm exec playwright install chromium
 npm exec --yes --package=supabase@3.2.0 -- node scripts/ci-e2e/run.mjs
 ```
 
-En Linux, usar `pnpm exec playwright install --with-deps chromium` para instalar las bibliotecas de runtime. No usar un checkout con `.env` local o de producción. El runner toma solo las migraciones versionadas, crea un proyecto de Supabase de nombre único, aplica el seed de demo, sirve `next start` y elimina únicamente su proyecto al salir. El email nunca sale de Mailpit. El runner falla si falta una prueba obligatoria o alguna se omite. Los logs no deben publicar cookies, credenciales, correos con enlaces o trazas autenticadas.
+En Linux, usar `pnpm exec playwright install --with-deps chromium` para instalar las bibliotecas de runtime. No usar un checkout con `.env` local o de producción. El runner toma las migraciones versionadas y las nuevas no ignoradas del worktree, crea un proyecto de Supabase de nombre único, aplica el seed de demo, sirve `next start` y elimina únicamente su proyecto al salir. El email nunca sale de Mailpit. El runner falla si falta una prueba obligatoria o alguna se omite. Los logs no deben publicar cookies, credenciales, correos con enlaces o trazas autenticadas.
 
 Para comprobar solo el arranque y cierre, ejecutar `node scripts/ci-e2e/run.mjs --prepare-only` con Supabase CLI 3.2.0 disponible en `PATH`. Si otro stack ocupa los puertos de Supabase, asignar `CI_E2E_SUPABASE_PORT_BASE` a un bloque libre: base para shadow, base + 1 para API, + 2 para PostgreSQL y + 4 para Mailpit. El navegador y el callback de Auth usan `http://localhost:3100` para compartir las cookies del inicio de sesión.
 
-El CLI aplica las migraciones anteriores a `0015`. Para esa única migración, el runner ejecuta el SQL versionado con `supabase_admin` por el socket PostgreSQL del contenedor descartable: el ejecutor ordinario no puede transferir las funciones a sus roles propietarios. Comprueba ambos propietarios antes de registrar `0015` en el historial local. Después aplica las migraciones restantes con el CLI, verifica el historial completo y solo entonces siembra y recarga PostgREST. No se modifican los SQL ni los permisos del catálogo, y no se conecta a un proyecto remoto.
+El CLI aplica las migraciones ordinarias. El runner aplica `0015` y `0018` con `supabase_admin`, por el socket PostgreSQL del contenedor descartable: la primera transfiere la propiedad de funciones del catálogo y la segunda restringe la cola de `pg_net`. Registra las dos migraciones locales, comprueba el historial completo y solo entonces siembra y recarga PostgREST.
+
+Para comprobar la valoración mensual, usar `node scripts/ci-e2e/run.mjs --monthly-summary`. El piloto levanta el mismo entorno aislado, verifica permisos y concurrencia de la serie COP y ejecuta cuatro pruebas de Chromium con proveedores simulados en Deno. [Evidencia y alcance](../progress/impl_monthly-summary-cop.md).
 
 | Verificación | Caso |
 |---|---|

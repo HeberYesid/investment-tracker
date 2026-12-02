@@ -24,6 +24,15 @@ const emailPassword = new Map([
   ])],
 ]);
 
+const monthly = new Map([
+  ["monthly-portfolio-summary.spec.ts", new Set([
+    "muestra solo el portafolio activo con historial",
+    "conserva el resumen al aplicar y limpiar filtros",
+    "mantiene lectura móvil y orden de teclado",
+    "valora COP tras ejecutar y repetir la sincronización histórica local",
+  ])],
+]);
+
 function verifySuite(report, required) {
   const seen = new Set();
   function visit(suite) {
@@ -54,4 +63,8 @@ export function verifyRequiredTests(report) {
 
 export function verifyEmailPasswordSignInTests(report) {
   return verifySuite(report, emailPassword);
+}
+
+export function verifyMonthlySummaryTests(report) {
+  return verifySuite(report, monthly);
 }

@@ -18,6 +18,7 @@ export interface MonthlyPortfolioSummary extends MonthlyPeriod {
   changeUsd: string | null;
   activity: MonthlyActivity | null;
   activityReason: MonthlyActivityReason | null;
+  usesHistoricalTrm?: true;
 }
 
 export type MonthlySummaryResult =

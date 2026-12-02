@@ -13,7 +13,7 @@ export type LedgerTrade = {
   deleted_at: string | null;
 };
 
-export type LedgerAsset = AssetMeta & { exchange?: string | null; currency?: string | null };
+export type LedgerAsset = AssetMeta & { exchange?: string | null; currency?: string | null; yahoo_symbol?: string | null };
 export type LedgerPrice = { asset_id: string; price_usd: string; observed_at: string; delayed_until: string | null };
 export type LedgerBalance = { quantity: bigint; cost: bigint; realized: bigint };
 export type LedgerPosition = {

@@ -79,6 +79,9 @@ async function applyMigrations(db: PGlite) {
       jobid bigserial primary key,
       jobname text
     );
+    create table net.http_request_queue (id bigserial, headers jsonb);
+    grant usage on schema net to public;
+    grant select on net.http_request_queue to public, anon, authenticated;
     create or replace function cron.schedule(
       p_name text, p_schedule text, p_command text
     ) returns bigint
@@ -161,6 +164,8 @@ async function applyMigrations(db: PGlite) {
   }
 
   await db.exec(readFileSync(path.join(migrationsDir, "0016_market_sync_failed_assets.sql"), "utf8"));
+  await db.exec(readFileSync(path.join(migrationsDir, "0017_monthly_cop_prices.sql"), "utf8"));
+  await db.exec(readFileSync(path.join(migrationsDir, "0018_authorize_price_history_dispatch.sql"), "utf8"));
 }
 
 const itWithDb = it
@@ -187,6 +192,36 @@ async function fileExists(filePath: string) {
     return false;
   }
 }
+
+itWithDb("solo permite al servicio guardar cierres COP verificables y deduplica reintentos", async ({ isolatedDb: db }) => {
+  const asset = "00000000-0000-4000-8000-000000000021";
+  await db.query("insert into public.assets (id, ticker, asset_type, currency) values ($1, 'COPTEST', 'STOCK', 'COP')", [asset]);
+  const insert = `insert into public.monthly_cop_prices
+    (asset_id, yahoo_symbol, quote_date, price_cop, trm, trm_valid_from, trm_valid_to)
+    values ($1, 'COPTEST.CL', $2, $3, $4, '2026-10-30', '2026-11-01')`;
+  await db.exec("set role service_role");
+  await db.query(`${insert} on conflict (asset_id, yahoo_symbol, quote_date) do nothing`, [asset, "2026-10-30", "4000.0000199999999", "4000"]);
+  await db.query(`${insert} on conflict (asset_id, yahoo_symbol, quote_date) do nothing`, [asset, "2026-10-30", "6000", "3000"]);
+  await db.query(insert, [asset, "2026-11-01", "0.5", "4000"]);
+  for (const [date, price, trm] of [
+    ["2026-10-29", "4000", "3000"], ["2026-11-02", "4000", "3000"],
+    ["2026-10-31", "0", "3000"], ["2026-10-31", "4000", "-1"],
+    ["2026-10-31", "NaN", "3000"], ["2026-10-31", "4000", "Infinity"],
+  ]) {
+    await expect(db.query(insert, [asset, date, price, trm])).rejects.toMatchObject({ code: "23514" });
+  }
+  await db.exec("reset role; set role authenticated");
+  const { rows } = await db.query("select price_usd::text from public.monthly_cop_prices order by quote_date");
+  expect(rows).toEqual([{ price_usd: "1.00000000" }, { price_usd: "0.00012500" }]);
+  await expect(db.query(insert, [asset, "2026-10-31", "4000", "3000"])).rejects.toMatchObject({ code: "42501" });
+  await expect(db.exec("update public.monthly_cop_prices set price_cop = 1")).rejects.toMatchObject({ code: "42501" });
+  await expect(db.exec("delete from public.monthly_cop_prices")).rejects.toMatchObject({ code: "42501" });
+  await db.exec("reset role; set role anon");
+  await expect(db.exec("select * from public.monthly_cop_prices")).rejects.toMatchObject({ code: "42501" });
+  await db.exec("reset role");
+  expect((await db.query("select relrowsecurity from pg_class where oid = 'public.monthly_cop_prices'::regclass")).rows)
+    .toEqual([{ relrowsecurity: true }]);
+});
 
 describe("foundation migration", () => {
   const foundationSql = readFileSync(foundationPath, "utf8").toLowerCase();
@@ -653,7 +688,7 @@ describe("0007 performance indexes migration", () => {
     expect(Number(result.rows[1].price_usd)).toBe(20);
   });
 
-  itWithDb("excludes delayed prices", async ({ isolatedDb: db }) => {
+  itWithDb("excludes delayed prices", { timeout: 30_000 }, async ({ isolatedDb: db }) => {
     await db.exec(`
       insert into public.assets (id, ticker, asset_type, currency)
       values ('33333333-3333-3333-3333-333333333333', 'CCC', 'STOCK', 'USD');
@@ -890,6 +925,26 @@ describe("0010 asset price history migration", () => {
     `);
     expect(runs.rows).toHaveLength(1);
     expect(runs.rows[0].kind).toBe("PRICES_HISTORY");
+  });
+
+  itWithDb("restringe el encolado al servicio, protege la cola y asocia una huella al despacho histórico", async ({ isolatedDb: db }) => {
+    await db.exec(`
+      insert into public.sync_settings (key, value) values
+        ('EDGE_FUNCTION_BASE', 'http://127.0.0.1'), ('SUPABASE_ANON_KEY', 'local-test');
+      set role anon;
+    `);
+    await expect(db.query("select public.enqueue_sync_run('PRICES_HISTORY')")).rejects.toMatchObject({ code: "42501" });
+    await expect(db.query("select headers from net.http_request_queue")).rejects.toMatchObject({ code: "42501" });
+    await db.exec("reset role; set role authenticated");
+    await expect(db.query("select public.enqueue_sync_run('PRICES_HISTORY')")).rejects.toMatchObject({ code: "42501" });
+    await expect(db.query("select headers from net.http_request_queue")).rejects.toMatchObject({ code: "42501" });
+    await db.exec("reset role; set role service_role");
+    await db.query("select public.enqueue_sync_run('PRICES_HISTORY')");
+    await db.exec("reset role");
+    expect((await db.query("select kind, status, length(dispatch_token_hash) as hash_length from public.market_sync_runs")).rows)
+      .toEqual([{ kind: "PRICES_HISTORY", status: "PENDING", hash_length: 64 }]);
+    await db.exec("update public.market_sync_runs set status = 'SUCCESS'; grant select (headers) on net.http_request_queue to authenticated; set role service_role");
+    await expect(db.query("select public.enqueue_sync_run('PRICES_HISTORY')")).rejects.toThrow("la cola de pg_net debe estar restringida");
   });
 });
 

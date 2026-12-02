@@ -230,6 +230,19 @@
       ],
       "sdd": true,
       "status": "done"
+    },
+    {
+      "id": 21,
+      "name": "monthly-summary-cop",
+      "title": "Valoración mensual de posiciones en COP",
+      "description": "Calcular los cortes del resumen en USD para carteras mixtas con cierres históricos COP verificados y su TRM oficial.",
+      "acceptance": [
+        "Los dos cortes y la diferencia reflejan posiciones USD y COP cuando sus precios son verificables (R1–R2)",
+        "La sincronización histórica recupera los cierres COP con deduplicación y sin confiar en filas antiguas etiquetadas USD (R2–R3)",
+        "Un dato faltante afecta solo el corte correspondiente; el portafolio activo, el gráfico y los contratos públicos conservan su alcance (R4–R5)"
+      ],
+      "sdd": true,
+      "status": "done"
     }
   ]
 }

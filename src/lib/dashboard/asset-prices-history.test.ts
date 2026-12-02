@@ -6,7 +6,7 @@ import {
   listActiveAssetSymbols,
   PRICE_HISTORY_SOURCE,
   type FetchYahooHistoryFn,
-} from "./asset-prices-history";
+} from "../../../supabase/functions/sync-asset-prices-history/legacy-history";
 
 interface CallRecord {
   method: string;
