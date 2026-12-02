@@ -4,7 +4,7 @@ import {
   getLastCompleteMonth, getMonthlyPriceWindow, prepareIncompleteMonthlySummary, prepareMonthlyPortfolioSummary, valueMonthlyPortfolioSummary,
 } from "@/lib/calculations/monthly-portfolio-summary";
 import { isCivilDate } from "@/lib/calculations/position-ledger";
-import { countTradesThroughCutoff, loadMonthlyClosingPrices, type DashboardDataWithLedger } from "@/lib/dashboard/loader";
+import { countTradesThroughCutoff, loadMonthlyClosingPrices, loadMonthlyCopClosingPrices, type DashboardDataWithLedger } from "@/lib/dashboard/loader";
 import type { MonthlySummaryResult } from "@/lib/dashboard/monthly-summary-types";
 
 export async function loadMonthlyPortfolioSummary(
@@ -28,14 +28,21 @@ export async function loadMonthlyPortfolioSummary(
   }
 
   async function loadPrices(cutoff: NonNullable<typeof input>["opening"], cutoffDate: string) {
-    if (!cutoff.positions?.length) return new Map<string, string>();
+    const usdIds = new Set<string>();
+    const copAssets = new Map<string, string>();
+    for (const position of cutoff.positions ?? []) {
+      if (position.currency === "USD") usdIds.add(position.assetId);
+      else if (position.yahooSymbol) copAssets.set(position.assetId, position.yahooSymbol);
+    }
+    const window = getMonthlyPriceWindow(cutoffDate);
     try {
-      return await loadMonthlyClosingPrices(supabase, {
-        assetIds: [...new Set(cutoff.positions.map(({ assetId }) => assetId))],
-        ...getMonthlyPriceWindow(cutoffDate),
-      });
+      const [usd, cop] = await Promise.all([
+        usdIds.size ? loadMonthlyClosingPrices(supabase, { assetIds: [...usdIds], ...window }) : new Map<string, string>(),
+        copAssets.size ? loadMonthlyCopClosingPrices(supabase, copAssets, window) : new Map<string, string>(),
+      ]);
+      return { usd, cop };
     } catch {
-      return null;
+      return { usd: null, cop: null };
     }
   }
 
@@ -43,5 +50,7 @@ export async function loadMonthlyPortfolioSummary(
     loadPrices(input.opening, period.openingCutoffDate),
     loadPrices(input.closing, period.endDate),
   ]);
-  return { kind: "summary", summary: valueMonthlyPortfolioSummary(input, { opening, closing }) };
+  return { kind: "summary", summary: valueMonthlyPortfolioSummary(input, {
+    opening: opening.usd, closing: closing.usd, openingCop: opening.cop, closingCop: closing.cop,
+  }) };
 }

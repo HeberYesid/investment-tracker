@@ -46,8 +46,13 @@ export function selectMonthlyTrades(trades: readonly LedgerTrade[], period: Mont
 }
 
 type Cutoff =
-  | { positions: { assetId: string; quantity: bigint }[]; reason?: never }
+  | { positions: MonthlyPosition[]; reason?: never }
   | { positions?: never; reason: Exclude<MonthlyCutoffReason, "NO_PRICE" | "PRICE_READ_FAILED"> };
+
+type MonthlyPosition = { assetId: string; quantity: bigint } & (
+  | { currency: "USD" }
+  | { currency: "COP"; yahooSymbol: string | null }
+);
 
 interface MonthlySummaryInput {
   period: MonthlyPeriod;
@@ -74,12 +79,18 @@ function prepareCutoff(
   if (!trades.length) return { reason: "NO_HISTORY" };
   const ledger = buildPositionLedger(trades, assets, brokers);
   if (ledger.portfolioIssue) return { reason: "INVALID_LEDGER" };
-  const positions = [];
+  const positions: MonthlyPosition[] = [];
   if (ledger.positions.some(({ balance }) => !balance)) return { reason: "INVALID_LEDGER" };
   for (const { assetId, asset, balance } of ledger.positions) {
     if (!balance || balance.quantity <= 0n) continue;
-    if (asset?.currency !== "USD" && asset?.currency !== "COP") return { reason: "UNSUPPORTED_CURRENCY" };
-    positions.push({ assetId, quantity: balance.quantity });
+    const { quantity } = balance;
+    if (asset?.currency === "USD") {
+      positions.push({ assetId, quantity, currency: "USD" });
+    } else if (asset?.currency === "COP") {
+      positions.push({ assetId, quantity, currency: "COP", yahooSymbol: asset.yahoo_symbol ?? null });
+    } else {
+      return { reason: "UNSUPPORTED_CURRENCY" };
+    }
   }
   return { positions };
 }
@@ -107,25 +118,29 @@ export function prepareMonthlyPortfolioSummary(
 }
 
 type CutoffPrices = ReadonlyMap<string, string> | null;
+type MonthlyPrices = { opening: CutoffPrices; closing: CutoffPrices; openingCop?: CutoffPrices; closingCop?: CutoffPrices };
 
-function valueCutoff(cutoff: Cutoff, prices: CutoffPrices) {
+function valueCutoff(cutoff: Cutoff, prices: CutoffPrices, copPrices: CutoffPrices) {
   if (cutoff.reason) return { value: null, reason: cutoff.reason };
-  if (prices === null) return { value: null, reason: "PRICE_READ_FAILED" as const };
+  if (prices === null || copPrices === null) return { value: null, reason: "PRICE_READ_FAILED" as const };
   let value = 0n;
-  for (const { assetId, quantity } of cutoff.positions) {
-    const price = parseLedgerDecimal(prices.get(assetId));
+  let usedCop = false;
+  for (const position of cutoff.positions) {
+    const isCop = position.currency === "COP";
+    const price = parseLedgerDecimal((isCop ? copPrices : prices).get(position.assetId));
     if (price === null || price <= 0n) return { value: null, reason: "NO_PRICE" as const };
-    value += price * quantity * QUANTITY_SCALE;
+    value += price * position.quantity * QUANTITY_SCALE;
+    usedCop ||= isCop;
   }
-  return { value, reason: null };
+  return { value, reason: null, usedCop };
 }
 
 export function valueMonthlyPortfolioSummary(
   input: MonthlySummaryInput,
-  historyByCutoff: { opening: CutoffPrices; closing: CutoffPrices },
+  { opening: openingPrices, closing: closingPrices, openingCop = new Map(), closingCop = new Map() }: MonthlyPrices,
 ): MonthlyPortfolioSummary {
-  const opening = valueCutoff(input.opening, historyByCutoff.opening);
-  const closing = valueCutoff(input.closing, historyByCutoff.closing);
+  const opening = valueCutoff(input.opening, openingPrices, openingCop);
+  const closing = valueCutoff(input.closing, closingPrices, closingCop);
   return {
     ...input.period,
     openingValueUsd: opening.value === null ? null : formatLedgerMoney(opening.value),
@@ -135,5 +150,6 @@ export function valueMonthlyPortfolioSummary(
     changeUsd: opening.value === null || closing.value === null ? null : formatLedgerMoney(closing.value - opening.value),
     activity: input.activity,
     activityReason: input.activityReason,
+    ...(opening.usedCop || closing.usedCop ? { usesHistoricalTrm: true } : {}),
   };
 }

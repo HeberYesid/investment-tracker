@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash, randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
 
 const clients = vi.hoisted(() => ({ getServiceClient: vi.fn() }));
@@ -8,6 +9,8 @@ const serve = vi.fn<(handler: (request: Request) => Promise<Response>) => void>(
 const env = vi.fn<(name: string) => string | undefined>();
 
 const runId = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
+const dispatchToken = randomUUID() + randomUUID();
+const dispatchHash = createHash("sha256").update(dispatchToken).digest("hex");
 
 const workers = ["PRICES", "PRICES_HISTORY"] as const;
 const fetchMock = vi.fn<typeof fetch>();
@@ -34,7 +37,7 @@ type FixtureResult = { data?: unknown; count?: number; error: { message: string 
 
 function workerFixture(kind: typeof workers[number], failWork = false, tradeAssets?: unknown[], cachedPrices: Array<Record<string, unknown>> = []) {
   const runs: Array<Record<string, unknown>> = [
-    { id: runId, kind, status: "PENDING" },
+    { id: runId, kind, status: "PENDING", started_at: new Date().toISOString(), dispatch_token_hash: dispatchHash },
   ];
   const inserts: Array<{ table: string; values: unknown }> = [];
   const activeAsset = { asset_id: "asset-a", assets: { yahoo_symbol: "SYNTH", ticker: "SYNTH" } };
@@ -48,16 +51,19 @@ function workerFixture(kind: typeof workers[number], failWork = false, tradeAsse
     let inserting = false;
     let head = false;
     const filters: Record<string, unknown> = {};
+    let startedAfter: string | undefined;
     const execute = (): FixtureResult => {
       switch (table) {
         case "market_sync_runs": {
-          const row = runs.find((r) => Object.entries(filters).every(([key, value]) => r[key] === value));
+          const row = runs.find((r) => Object.entries(filters).every(([key, value]) => r[key] === value)
+            && (!startedAfter || String(r.started_at) > startedAfter));
           if (row) Object.assign(row, values);
           return { data: row ? { id: row.id } : null, error: null };
         }
         case "trades": return failWork
           ? { error: { message: "detalle privado de la cartera" } }
-          : { data: tradeAssets ?? [activeAsset], error: null };
+          : { data: (tradeAssets ?? [activeAsset]).filter((row) => !filters["assets.currency"] ||
+            (row as { assets?: { currency?: string } }).assets?.currency === filters["assets.currency"]), error: null };
         case "assets": return { data: benchmark, error: null };
         case "market_prices":
           if (head) return { count: 0, error: null };
@@ -79,8 +85,10 @@ function workerFixture(kind: typeof workers[number], failWork = false, tradeAsse
       update: (data: typeof values) => { values = data; return chain; },
       insert: (data: typeof values) => { values = data; inserting = true; return chain; },
       eq: (key: string, value: unknown) => { filters[key] = value; return chain; },
+      gt: (_key: string, value: string) => { startedAfter = value; return chain; },
       select: (_fields: string, options?: { head?: boolean }) => { head = Boolean(options?.head); return chain; },
-      is: () => chain, in: () => chain, gte: () => chain, lt: () => chain, order: () => chain, limit: () => chain, or: () => chain,
+      is: () => chain, in: () => chain, gte: () => chain, lt: () => chain, lte: () => chain, not: () => chain,
+      order: () => chain, limit: () => chain, or: () => chain,
       range: async (from: number) => from === 0 ? execute() : { data: [], error: null },
       maybeSingle: async () => execute(),
       then: (resolve: (result: FixtureResult) => void) => resolve(execute()),
@@ -102,7 +110,10 @@ describe("símbolos del catálogo en los workers de precios", () => {
       indicators: { quote: [{ close: [80] }] },
     }] } }));
 
-    const response = await handlers[workers.indexOf(kind)](new Request("http://localhost/fixture", { method: "POST", body: JSON.stringify({ runId }) }));
+    const response = await handlers[workers.indexOf(kind)](new Request("http://localhost/fixture", {
+      method: "POST", body: JSON.stringify({ runId }),
+      headers: kind === "PRICES_HISTORY" ? { "x-sync-dispatch-token": dispatchToken } : {},
+    }));
     expect(response.status).toBe(200);
     const symbols = fetchMock.mock.calls.map(([url]) => decodeURIComponent(new URL(String(url)).pathname.split("/").at(-1) ?? ""));
     expect(symbols).toEqual(kind === "PRICES" ? ["ALFA", "ALFA.CO", "^GSPC", "^GSPC"] : ["ALFA.CO"]);

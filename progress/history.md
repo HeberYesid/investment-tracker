@@ -66,6 +66,11 @@
 - 12/12 tareas: histórico en USD con procedencia comprobada, Evolución por cierre, rentabilidad ajustada por flujos con cobertura común del S&P 500, distribución por categorías equivalentes y exportaciones PNG.
 - Revisión independiente, `node init-full.mjs`, tipos, lint, build, concurrencia en PostgreSQL, Chromium en escritorio y móvil y 5/5 del piloto Supabase aprobados. [Evidencia, capturas y límites](impl_fix-portfolio-charts.md#implementación-y-evidencia-local--2026-12-01). Sin despliegue ni cambios remotos.
 
+<!-- SESIÓN: 2026-12-01 | Feature: monthly-summary-cop | Agente: opencode | Resultado: done -->
+
+- El resumen mensual valora posiciones en COP con cierres ajustados verificados y la TRM del día. El despacho histórico exige una credencial de un solo uso; la serie mensual permanece separada del gráfico.
+- 6/6 tareas, revisión independiente, `node init-full.mjs` y Chromium 4/4 con build y Postgres locales aprobados. [Evidencia y trazabilidad](impl_monthly-summary-cop.md#evidencia-y-recuperación).
+
 <!-- SESIÓN: 2026-12-02 | Feature: annual-portfolio-benchmark | Agente: opencode | Resultado: done -->
 
 - Cerrada la comparación anual en `/avanzado` con 9/9 tareas aplicables, revisión independiente y `node init-full.mjs` aprobados. Por decisión del usuario, la integración de datos reales (T1) quedó fuera del alcance. En el entorno normal, las tres series muestran `No disponible` sin cortes verificables. [Evidencia y trazabilidad](impl_annual-portfolio-benchmark.md#verificación-local).

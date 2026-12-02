@@ -2,7 +2,7 @@ import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AssetMeta, BrokerMeta, DashboardTrade } from "@/lib/calculations/holdings";
-import { parseLedgerDecimal, type LedgerAsset, type LedgerPrice, type LedgerTrade } from "@/lib/calculations/position-ledger";
+import { isCivilDate, parseLedgerDecimal, type LedgerAsset, type LedgerPrice, type LedgerTrade } from "@/lib/calculations/position-ledger";
 import type { MarketPriceRow } from "@/lib/calculations/pricing";
 import { createServiceSupabaseClient } from "@/lib/supabase/server";
 
@@ -60,7 +60,8 @@ export const loadTradesAndAssets = async (
   assetIds: string[];
   ledgerTradesComplete?: boolean;
 }> => {
-  const columns = "id, asset_id, broker_id, trade_type, trade_date, quantity::text, price_usd::text, commission_usd::text, total_invested_usd, deleted_at, assets(ticker, name, sector, country, exchange, currency), brokers(code, name)";
+  const assetColumns = `ticker, name, sector, country, exchange, currency${verifyCompleteness ? ", yahoo_symbol" : ""}`;
+  const columns = `id, asset_id, broker_id, trade_type, trade_date, quantity::text, price_usd::text, commission_usd::text, total_invested_usd, deleted_at, assets(${assetColumns}), brokers(code, name)`;
   const rows: TradeRow[] = [];
   let complete = false;
   let expectedCount: number | null = null;
@@ -118,6 +119,7 @@ export const loadTradesAndAssets = async (
         country: asset.country,
         exchange: asset.exchange ?? null,
         currency: asset.currency ?? null,
+        ...(verifyCompleteness ? { yahoo_symbol: asset.yahoo_symbol ?? null } : {}),
       });
     }
     const broker = firstJoin(row.brokers);
@@ -304,6 +306,7 @@ export async function loadMonthlyClosingPrices(
         .select("id, asset_id, observed_at, price_usd::text")
         .in("asset_id", batch)
         .in("source", HISTORY_SOURCES)
+        .eq("currency", "USD")
         .gte("observed_at", fromInclusive)
         .lt("observed_at", toExclusive)
         .order("observed_at", { ascending: false })
@@ -327,6 +330,39 @@ export async function loadMonthlyClosingPrices(
     }
   }
   return values;
+}
+
+export async function loadMonthlyCopClosingPrices(
+  supabase: SupabaseClient,
+  assets: ReadonlyMap<string, string>,
+  { fromInclusive, toExclusive }: Omit<MonthlyPriceQuery, "assetIds">,
+): Promise<Map<string, string>> {
+  const from = fromInclusive.slice(0, 10);
+  const until = toExclusive.slice(0, 10);
+  const entries = [...assets];
+  const prices = new Map<string, string>();
+  const batchSize = 8;
+  for (let start = 0; start < entries.length; start += batchSize) {
+    // La clave primaria resuelve cada símbolo sin paginar las cotizaciones de vínculos anteriores.
+    await Promise.all(entries.slice(start, start + batchSize).map(async ([assetId, symbol]) => {
+      const { data, error } = await supabase.from("monthly_cop_prices")
+        .select("quote_date, yahoo_symbol, price_usd::text")
+        .eq("asset_id", assetId)
+        .eq("yahoo_symbol", symbol)
+        .gte("quote_date", from)
+        .lt("quote_date", until)
+        .order("quote_date", { ascending: false })
+        .limit(1);
+      if (error || !data) throw new Error(error?.message ?? "Missing monthly COP price response");
+      for (const { quote_date, yahoo_symbol, price_usd } of data as unknown as Array<{ quote_date: string; yahoo_symbol: string; price_usd: string }>) {
+        const price = parseLedgerDecimal(price_usd);
+        if (yahoo_symbol === symbol && isCivilDate(quote_date) && quote_date >= from && quote_date < until && price !== null && price > 0n) {
+          prices.set(assetId, price_usd);
+        }
+      }
+    }));
+  }
+  return prices;
 }
 
 export const loadDashboardData = cache(

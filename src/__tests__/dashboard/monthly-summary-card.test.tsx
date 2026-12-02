@@ -86,6 +86,24 @@ describe("tarjeta de resumen mensual", () => {
     expect(screen.queryByText(/No se pudo comprobar/)).not.toBeInTheDocument();
   });
 
+  it("distingue moneda desconocida de precio faltante y atribuye la TRM si se usó", () => {
+    const partial: MonthlyPortfolioSummary = {
+      ...summary, openingValueUsd: "210", closingValueUsd: null, closingReason: "NO_PRICE", changeUsd: null, usesHistoricalTrm: true,
+    };
+    const { rerender } = render(<MonthlySummaryCard result={{ kind: "summary", summary: partial }} />);
+    expect(screen.getByText(/Falta una cotización histórica verificable/)).toBeVisible();
+    expect(screen.getByText(/TRM de la Superintendencia Financiera de Colombia/)).toBeVisible();
+    expect(screen.getAllByText("No disponible")).toHaveLength(2);
+    expect(screen.getByText("USD 210,00")).toBeVisible();
+    expect(screen.getByText("Ventas").nextElementSibling).toHaveTextContent("1");
+
+    rerender(<MonthlySummaryCard result={{ kind: "summary", summary: {
+      ...summary, closingValueUsd: null, closingReason: "UNSUPPORTED_CURRENCY", changeUsd: null,
+    } }} />);
+    expect(screen.getByText(/moneda desconocida o no admitida en el catálogo/)).toBeVisible();
+    expect(screen.queryByText(/Falta una cotización histórica verificable|TRM de la Superintendencia/)).not.toBeInTheDocument();
+  });
+
   it("conserva el resumen al fallar y reintentar el gráfico", async () => {
     let completeReload!: () => void;
     reload.mockReturnValueOnce(new Promise<void>((resolve) => { completeReload = resolve; }));

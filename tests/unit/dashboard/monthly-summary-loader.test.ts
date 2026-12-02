@@ -133,9 +133,10 @@ describe("lecturas del resumen mensual", () => {
       quote(5, assetA, "2025-01-31T22:00:00Z", "12"),
       quote(6, assetA, "2025-01-31T09:00:00Z", "13"),
       quote(8, assetB, "2025-01-29T12:00:00Z", "999", { source: "YAHOO" }),
-      quote(9, assetB, "2025-01-24T00:00:00.000Z", "20.00000001", { source: "PRICE_HISTORY_VERIFIED", currency: "COP" }),
+      quote(9, assetB, "2025-01-24T00:00:00.000Z", "20.00000001", { source: "PRICE_HISTORY_VERIFIED" }),
       quote(10, missing, "2025-01-23T23:59:59.999Z", "40"),
       quote(11, missing, "2025-02-01T00:00:00.000Z", "50"),
+      quote(12, assetB, "2025-01-30T12:00:00Z", "999", { source: "PRICE_HISTORY_VERIFIED", currency: "COP" }),
     ], 2);
     expect(await loadMonthlyClosingPrices(client, options)).toEqual(new Map([[assetA, "12"], [assetB, "20.00000001"]]));
   });
