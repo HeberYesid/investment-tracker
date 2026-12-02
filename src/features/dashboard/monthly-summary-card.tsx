@@ -83,7 +83,9 @@ export function MonthlySummaryCard({ result }: { result: MonthlySummaryResult })
           </p>
         )}
       </div>
-      <p className="border-t border-border-subtle pt-3 text-xs text-text-secondary">{labels.sourceNote}</p>
+      <p className="border-t border-border-subtle pt-3 text-xs text-text-secondary">
+        {labels.sourceNote}{summary.usesHistoricalTrm ? ` ${labels.trmNote}` : ""}
+      </p>
     </section>
   );
 }

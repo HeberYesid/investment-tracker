@@ -54,12 +54,12 @@ export async function listActiveAssetSymbols(supabase: AssetHistoryReader): Prom
 export async function backfillAssetHistory(
   supabase: AssetHistoryWriter,
   asset: ActiveAssetRow,
-  options: { range?: string; interval?: string; fetchYahooHistory: FetchYahooHistoryFn },
+  options: { range?: string; interval?: string; now?: Date; fetchYahooHistory: FetchYahooHistoryFn },
 ): Promise<{ inserted: number; skipped: number; message?: string }> {
   const history = await options.fetchYahooHistory(asset.symbol, options.range ?? "2y", options.interval ?? "1d")
     .catch(() => ({ ok: false as const, error: { message: `Yahoo: solicitud fallida para ${asset.symbol}` } }));
   if (!history.ok) return { inserted: 0, skipped: 0, message: history.error.message };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = (options.now ?? new Date()).toISOString().slice(0, 10);
   // La vela del día en curso puede cambiar antes de que Yahoo publique el cierre.
   const completed = history.value.filter((point) => point.observedAt.slice(0, 10) < today);
   if (completed.length === 0) return { inserted: 0, skipped: history.value.length };
