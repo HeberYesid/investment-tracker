@@ -1,6 +1,6 @@
 import { QUANTITY_SCALE, parseLedgerDecimal, type buildPositionLedger, type LedgerPrice } from "@/lib/calculations/position-ledger";
 import { formatLedgerMoney as decimal } from "@/lib/calculations/ledger-money";
-import { UNCLASSIFIED, translateCountry, translateSector } from "@/lib/i18n/asset-metadata";
+import { distributionCategory } from "@/lib/i18n/asset-metadata";
 import { isQuoteStale } from "@/lib/market-data/config";
 import type { AssetStaleness, DistributionDimension, LedgerIssue } from "@/lib/validations/dashboard";
 
@@ -146,12 +146,11 @@ export function projectDistribution(valued: Valuation, dim: DistributionDimensio
   let unclassified = false;
   for (const p of valued.positions) {
     if (!p.amounts || !p.staleness || p.amounts.value <= 0n) continue;
-    const dimension = dim === "broker" ? p.brokerId : p.asset?.[dim];
-    const key = dimension || "__unclassified__";
-    const label = !dimension ? UNCLASSIFIED : dim === "broker"
-      ? p.broker?.name || p.broker?.code || key
-      : dim === "sector" ? translateSector(dimension) : translateCountry(dimension);
-    if (!dimension) unclassified = true;
+    const category = dim === "broker"
+      ? { key: p.brokerId, label: p.broker?.name || p.broker?.code || p.brokerId, unclassified: false }
+      : distributionCategory(dim, p.asset?.[dim]);
+    const { key, label } = category;
+    unclassified ||= category.unclassified;
     const bucket = buckets.get(key) ?? { key, label, value: 0n, holdingsCount: 0, staleness: p.staleness };
     bucket.value += p.amounts.value;
     bucket.holdingsCount++;

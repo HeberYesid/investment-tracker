@@ -94,7 +94,7 @@ function reportE2eFailure(reportFile, specs) {
 }
 
 const catalogMigration = "supabase/migrations/0015_secure_shared_asset_catalog.sql";
-const dispatchMigration = "supabase/migrations/0018_authorize_price_history_dispatch.sql";
+const dispatchMigration = "supabase/migrations/0019_authorize_price_history_dispatch.sql";
 const dbContainer = `supabase_db_${project}`;
 
 function containerIds() {
@@ -235,9 +235,9 @@ try {
   }
   if (migrations.includes(dispatchMigration)) {
     // El migrador ordinario no es propietario de la cola instalada por pg_net.
-    postgres(container, readFileSync(join(root, dispatchMigration), "utf8"), "Aplicación local de 0018", "supabase_admin");
+    postgres(container, readFileSync(join(root, dispatchMigration), "utf8"), "Aplicación local de 0019", "supabase_admin");
     copyFileSync(join(root, dispatchMigration), join(workdir, dispatchMigration));
-    run("supabase", ["migration", "repair", "0018", "--status", "applied", "--workdir", workdir], { capture: true, label: "Registro local de 0018" });
+    run("supabase", ["migration", "repair", "0019", "--status", "applied", "--workdir", workdir], { capture: true, label: "Registro local de 0019" });
   }
   assertMigrationHistory(container, migrations);
   postgres(container, readFileSync(join(root, "supabase", "seed_demo.sql"), "utf8"), "Seed local de la demo");

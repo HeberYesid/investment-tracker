@@ -1,6 +1,6 @@
 import type { ServiceClient } from "../_shared/supabase.ts";
 import { fetchHistoricalTrm, findHistoricalTrm, type PriceWindow } from "../_shared/historical-trm.ts";
-import type { fetchYahooAdjustedHistory } from "../_shared/yahoo.ts";
+import type { fetchYahooHistoryForAsset } from "../_shared/yahoo.ts";
 
 type CopAsset = { asset_id: string; yahoo_symbol: string };
 type CopTrade = { asset_id: string; assets: { yahoo_symbol: string } | Array<{ yahoo_symbol: string }> };
@@ -49,7 +49,7 @@ export async function backfillMonthlyCopPrices(
   asset: CopAsset,
   windows: readonly PriceWindow[],
   rates: Awaited<ReturnType<typeof fetchHistoricalTrm>>,
-  history: Awaited<ReturnType<typeof fetchYahooAdjustedHistory>>,
+  history: Awaited<ReturnType<typeof fetchYahooHistoryForAsset>>["adjusted"],
 ) {
   if (!history.ok) return { inserted: 0, message: history.error.message };
   if (history.value.currency !== "COP" || history.value.symbol !== asset.yahoo_symbol) {

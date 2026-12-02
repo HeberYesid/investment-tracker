@@ -51,6 +51,7 @@ const monthlyTest = test.extend<{
     const { admin, signIn } = localClients(baseURL);
     const cleanupUsers: string[] = [];
     const quoteIds = [randomUUID(), randomUUID(), randomUUID()];
+    const fxIds = [randomUUID(), randomUUID()];
     const now = new Date();
     const year = now.getUTCFullYear();
     const month = now.getUTCMonth();
@@ -107,6 +108,10 @@ const monthlyTest = test.extend<{
             ...buy(secondId, opening, 10), asset_id: cop.id, price_original: 4000, currency_original: "COP",
             fx_rate_to_usd: 0.00025, price_usd: 1, total_invested_usd: 10,
           })).error).toBeNull();
+          expect((await admin.from("fx_rates").insert([opening, end].map((date, index) => ({
+            id: fxIds[index], from_currency: "COP", to_currency: "USD", rate: 0.00025,
+            source: "TEST", observed_at: `${date}T12:00:00Z`,
+          })))).error).toBeNull();
           return cop.id as string;
         },
         signInWithoutPortfolio: async () => {
@@ -119,6 +124,8 @@ const monthlyTest = test.extend<{
     } finally {
       const result = await admin.from("market_prices").delete().in("id", quoteIds);
       const failures = result.error ? [`cotizaciones: ${result.error.code}`] : [];
+      const fx = await admin.from("fx_rates").delete().in("id", fxIds);
+      if (fx.error) failures.push(`tasas: ${fx.error.code}`);
       for (const id of cleanupUsers) {
         const { error } = await admin.auth.admin.deleteUser(id);
         if (error) failures.push(`cuenta: ${error.code ?? error.status}`);
@@ -286,6 +293,10 @@ monthlyTest("valora COP tras ejecutar y repetir la sincronización histórica lo
     });
     expect(await admin.from("monthly_cop_prices").select("quote_date,price_usd::text").eq("asset_id", assetId).order("quote_date")).toMatchObject({
       data: [{ quote_date: opening, price_usd: "1.00000000" }, { quote_date: end, price_usd: "2.00000000" }], error: null,
+    });
+    expect(await admin.from("market_prices").select("price,price_usd::text").eq("asset_id", assetId)
+      .eq("source", "PRICE_HISTORY_VERIFIED").order("observed_at")).toMatchObject({
+      data: [{ price: 4100, price_usd: "1.02500000" }, { price: 6100, price_usd: "1.52500000" }], error: null,
     });
     await page.reload();
     for (const [value, signed] of [[310, false], [350, false], [40, true]] as const) {

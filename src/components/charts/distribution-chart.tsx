@@ -56,7 +56,7 @@ function stalenessTooltip({ staleness, observedAt, source }: DistributionSlice):
 export function DistributionChart({ initial }: DistributionChartProps) {
   const { resolvedTheme } = useTheme();
   const palette = getChartPalette(resolvedTheme);
-  const { containerRef, exporting, exportAsPng } = useChartExport("distribucion");
+  const { containerRef, exporting, exportAsPng, failed: exportFailed } = useChartExport("distribucion");
   const [data, setData] = useState<DistributionResponse>(initial);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -106,20 +106,21 @@ export function DistributionChart({ initial }: DistributionChartProps) {
             </button>
           ))}
         </div>
-        {!unavailable && <ChartExportButton
+        {!unavailable && data.slices.length > 0 && !loading && <ChartExportButton
           exporting={exporting}
           onExport={exportAsPng}
         />}
       </div>
       {failed && <p role="alert" className="mt-2 text-sm text-text-secondary">{labels.distributionLoadError}</p>}
+      {exportFailed && <p role="alert" className="mt-2 text-sm text-text-secondary">{labels.chartExportError}</p>}
 
       {data.unclassified && (
         <p className="mt-2 text-xs text-text-muted" role="status">{labels.distributionUnclassifiedTooltip}</p>
       )}
 
       {unavailable ? <LedgerNotice issues={data.ledgerIssues} /> : (
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.4fr]" aria-busy={loading}>
-        <div className="h-56" ref={containerRef}>
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.4fr]" aria-busy={loading} ref={containerRef}>
+        <div className="h-56 min-w-0">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Tooltip
@@ -164,18 +165,20 @@ export function DistributionChart({ initial }: DistributionChartProps) {
           </ResponsiveContainer>
         </div>
 
-        <ul className={`space-y-2 ${loading ? "opacity-50" : ""}`}>
+        <ul className={`min-w-0 space-y-2 ${loading ? "opacity-50" : ""}`}>
           {data.slices.length === 0 && (
             <li className="text-sm text-text-muted">{labels.distributionEmpty}</li>
           )}
           {data.slices.map((slice, index) => (
             <li
               key={slice.key}
+              data-chart-legend-item
               className="flex items-center justify-between gap-3 rounded-xl bg-surface-soft px-3 py-2 text-sm"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <span
                   aria-hidden
+                  data-chart-legend-swatch
                   className="h-3 w-3 shrink-0 rounded-sm"
                   style={{
                     backgroundColor:

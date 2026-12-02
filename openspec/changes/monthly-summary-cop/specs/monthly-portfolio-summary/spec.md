@@ -16,7 +16,7 @@ La valoración verificable de cada corte DEBE (MUST) sumar en USD las unidades a
 - **THEN** la tarjeta muestra USD 210 de valor inicial, USD 240 de valor final, +USD 30 de cambio y todos los conteos en cero.
 
 ### Requirement: R4 — Cotización histórica elegible
-El cálculo DEBE (MUST) usar solo la cotización histórica elegible más reciente por activo, con precio positivo y fecha UTC en el día del corte o los siete días calendario anteriores. Para catálogo USD se exige `PRICE_HISTORY` en USD; para catálogo COP se exige un cierre ajustado confirmado en COP, vinculado al símbolo del activo y convertido con la TRM vigente en la fecha de la cotización. Se excluyen precios actuales, posteriores al corte, de operación y arrastrados del gráfico.
+El cálculo DEBE (MUST) usar solo la cotización histórica elegible más reciente por activo, con precio positivo y fecha UTC en el día del corte o los siete días calendario anteriores. Para catálogo USD se exige `PRICE_HISTORY_VERIFIED` o `PRICE_HISTORY` legada elegible, en USD; para catálogo COP se exige un cierre ajustado confirmado en COP, vinculado al símbolo del activo y convertido con la TRM vigente en la fecha de la cotización. Se excluyen precios actuales, posteriores al corte, de operación y arrastrados del gráfico.
 
 #### Scenario: Selección y ventana exactas
 - **WHEN** hay cotizaciones el día del corte y siete y ocho días antes, y también una cotización a las 00:00 UTC del día posterior

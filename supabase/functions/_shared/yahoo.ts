@@ -46,12 +46,14 @@ type ChartResponse = {
   };
 };
 
+const denoEnv = (globalThis as typeof globalThis & { Deno?: { env: { get(name: string): string | undefined } } }).Deno?.env;
+
 export function getYahooBaseUrl(): string {
-  return Deno.env.get("MARKET_DATA_YAHOO_BASE_URL") ?? DEFAULT_BASE_URL;
+  return denoEnv?.get("MARKET_DATA_YAHOO_BASE_URL") ?? DEFAULT_BASE_URL;
 }
 
 export function getUserAgent(): string {
-  return Deno.env.get("MARKET_DATA_USER_AGENT") ?? DEFAULT_USER_AGENT;
+  return denoEnv?.get("MARKET_DATA_USER_AGENT") ?? DEFAULT_USER_AGENT;
 }
 
 export function parseChartResponse(symbol: string, json: unknown): YahooProviderResult {
@@ -121,7 +123,8 @@ export async function fetchYahooQuote(symbol: string): Promise<YahooProviderResu
 
 export type YahooHistoryPoint = {
   observedAt: string;
-  priceUsd: number;
+  price: number;
+  currency: "USD" | "COP";
 };
 
 export type YahooHistoryResult =
@@ -129,11 +132,12 @@ export type YahooHistoryResult =
   | { ok: false; error: YahooProviderError };
 
 type YahooAdjustedHistoryResult =
-  | { ok: true; value: { symbol: string | undefined; currency: string | undefined; points: Array<{ observedAt: string; adjustedClose: number; exactClose?: string }> } }
+  | { ok: true; value: { symbol: string | undefined; currency: string | undefined; points: HistoryPoint[] } }
   | { ok: false; error: YahooProviderError };
 
 const JSON_NUMBER_SOURCE = Symbol("json-number-source");
 type HistoryNumber = number | { numeric: number; [JSON_NUMBER_SOURCE]: string };
+type HistoryPoint = { observedAt: string; price: number; exactClose?: string };
 
 type ChartHistoryResponse = {
   chart?: {
@@ -142,6 +146,7 @@ type ChartHistoryResponse = {
       timestamp?: HistoryNumber[];
       indicators?: {
         adjclose?: Array<{ adjclose?: Array<HistoryNumber | null> }>;
+        quote?: Array<{ close?: Array<HistoryNumber | null> }>;
       };
     }>;
     error?: { code?: string; description?: string } | null;
@@ -149,30 +154,33 @@ type ChartHistoryResponse = {
 };
 
 export function parseChartHistoryResponse(symbol: string, json: unknown): YahooHistoryResult {
-  return toLegacyHistory(parseAdjustedHistory(symbol, json));
-}
-
-export function toLegacyHistory(result: YahooAdjustedHistoryResult): YahooHistoryResult {
-  if (!result.ok) return result;
-  return { ok: true, value: result.value.points.map(({ observedAt, adjustedClose }) => ({ observedAt, priceUsd: adjustedClose })) };
+  const result = (json as ChartHistoryResponse | null)?.chart?.result?.[0];
+  const currency = result?.meta?.currency;
+  if (currency !== "USD" && currency !== "COP") {
+    return { ok: false, error: { code: "PERMANENT", message: `Yahoo: moneda histórica no compatible para ${symbol}` } };
+  }
+  const parsed = parseHistoryPoints(symbol, result?.timestamp, result?.indicators?.quote?.[0]?.close);
+  if (!parsed.ok) return parsed;
+  return { ok: true, value: parsed.value.map(({ observedAt, price }) => ({ observedAt, price, currency })) };
 }
 
 function parseAdjustedHistory(symbol: string, json: unknown): YahooAdjustedHistoryResult {
-  const data = json as ChartHistoryResponse | null;
-  const result = data?.chart?.result?.[0];
-  if (!result) {
-    return { ok: false, error: { code: "PERMANENT", message: "Yahoo: no result in chart history response" } };
-  }
-  const timestamps = result.timestamp ?? [];
-  const adjclose = result.indicators?.adjclose?.[0]?.adjclose ?? [];
-  if (!Array.isArray(timestamps) || !Array.isArray(adjclose) || timestamps.length === 0 || adjclose.length !== timestamps.length) {
+  const result = (json as ChartHistoryResponse | null)?.chart?.result?.[0];
+  const parsed = parseHistoryPoints(symbol, result?.timestamp, result?.indicators?.adjclose?.[0]?.adjclose);
+  if (!parsed.ok) return parsed;
+  return { ok: true, value: { symbol: result?.meta?.symbol, currency: result?.meta?.currency, points: parsed.value } };
+}
+
+function parseHistoryPoints(symbol: string, timestamps?: HistoryNumber[], closes?: Array<HistoryNumber | null>):
+  { ok: true; value: HistoryPoint[] } | { ok: false; error: YahooProviderError } {
+  if (!Array.isArray(timestamps) || !Array.isArray(closes) || timestamps.length === 0 || closes.length !== timestamps.length) {
     return { ok: false, error: { code: "PERMANENT", message: `Yahoo: missing history series for ${symbol}` } };
   }
-  const points = [];
+  const points: HistoryPoint[] = [];
   for (let i = 0; i < timestamps.length; i += 1) {
     const timestamp = timestamps[i];
     const ts = typeof timestamp === "object" && timestamp !== null && JSON_NUMBER_SOURCE in timestamp ? timestamp.numeric : timestamp;
-    const close = adjclose[i];
+    const close = closes[i];
     const original = typeof close === "object" && close !== null && JSON_NUMBER_SOURCE in close ? close : undefined;
     const value = original?.numeric ?? close;
     if (typeof ts !== "number" || !Number.isFinite(ts)) continue;
@@ -181,14 +189,14 @@ function parseAdjustedHistory(symbol: string, json: unknown): YahooAdjustedHisto
     if (!Number.isFinite(date.getTime())) continue;
     points.push({
       observedAt: date.toISOString(),
-      adjustedClose: value,
+      price: value,
       exactClose: original?.[JSON_NUMBER_SOURCE],
     });
   }
   if (points.length === 0) {
     return { ok: false, error: { code: "PERMANENT", message: `Yahoo: no numeric history points for ${symbol}` } };
   }
-  return { ok: true, value: { symbol: result.meta?.symbol, currency: result.meta?.currency, points } };
+  return { ok: true, value: points };
 }
 
 export async function fetchYahooHistory(
@@ -196,20 +204,25 @@ export async function fetchYahooHistory(
   range: string = "2y",
   interval: string = "1d",
 ): Promise<YahooHistoryResult> {
-  return toLegacyHistory(await fetchChartHistory(symbol, range, interval));
+  const chart = await fetchChartHistory(symbol, range, interval);
+  return chart.ok ? parseChartHistoryResponse(symbol, chart.value) : chart;
 }
 
-export async function fetchYahooAdjustedHistory(
+export async function fetchYahooHistoryForAsset(
   symbol: string,
   range = "2y",
   interval = "1d",
-): Promise<YahooAdjustedHistoryResult> {
-  return fetchChartHistory(symbol, range, interval, AbortSignal.timeout(10_000));
+): Promise<{ verified: YahooHistoryResult; adjusted: YahooAdjustedHistoryResult }> {
+  const chart = await fetchChartHistory(symbol, range, interval, AbortSignal.timeout(10_000));
+  return chart.ok ? {
+    verified: parseChartHistoryResponse(symbol, chart.value),
+    adjusted: parseAdjustedHistory(symbol, chart.value),
+  } : { verified: chart, adjusted: chart };
 }
 
 async function fetchChartHistory(
   symbol: string, range: string, interval: string, signal?: AbortSignal,
-): Promise<YahooAdjustedHistoryResult> {
+): Promise<{ ok: true; value: unknown } | { ok: false; error: YahooProviderError }> {
   const url =
     `${getYahooBaseUrl()}/v8/finance/chart/${encodeURIComponent(symbol)}` +
     `?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(range)}`;
@@ -246,5 +259,5 @@ async function fetchChartHistory(
   } catch {
     return { ok: false, error: { code: "PERMANENT", message: `Yahoo: invalid JSON for ${symbol}` } };
   }
-  return parseAdjustedHistory(symbol, json);
+  return { ok: true, value: json };
 }

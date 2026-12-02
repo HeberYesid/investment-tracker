@@ -17,7 +17,7 @@ const now = new Date("2025-01-01T00:30:00Z");
 Deno.test("PRICES_HISTORY recupera COP fuera de las filas antiguas, conserva USD y reintenta TRM faltante", async () => {
   const originalFetch = globalThis.fetch;
   const saved = new Map<string, Record<string, string>>();
-  const legacySymbols = new Set<string>();
+  const verifiedSymbols = new Set<string>();
   const yahooSymbols: string[] = [];
   const trmQueries: string[] = [];
   const cursors: Array<string | null> = [];
@@ -39,7 +39,10 @@ Deno.test("PRICES_HISTORY recupera COP fuera de las filas antiguas, conserva USD
       const json = JSON.stringify({ chart: { result: [{
         meta: { symbol: symbol === "WRONG.CL" ? "OTHER.CL" : symbol, currency },
         timestamp: days.map((day) => Date.parse(`${day}T14:30:00Z`) / 1000),
-        indicators: { adjclose: [{ adjclose: [9000, 0.000000001, 9000, 9000, 9000, 4000, 6000, 9999] }] },
+        indicators: {
+          quote: [{ close: [9000, 1, 9000, 9000, 9000, 4100, 6100, 9999] }],
+          adjclose: [{ adjclose: [9000, 0.000000001, 9000, 9000, 9000, 4000, 6000, 9999] }],
+        },
       }] } });
       return new Response(json.replace(",4000,6000,", ",4000.0000199999999,6000,"), { headers: { "Content-Type": "application/json" } });
     }
@@ -54,7 +57,10 @@ Deno.test("PRICES_HISTORY recupera COP fuera de las filas antiguas, conserva USD
       ]);
     }
     if (pathname.endsWith("/trades")) {
-      if (!searchParams.has("trade_date")) return Response.json([copId, usdId].map((asset_id) => ({ asset_id, assets: { yahoo_symbol: assets[asset_id] } })));
+      if (!searchParams.has("trade_date")) {
+        return Response.json((searchParams.get("offset") === "0" ? [copId, usdId] : [])
+          .map((asset_id) => ({ asset_id, assets: { yahoo_symbol: assets[asset_id] } })));
+      }
       assert.equal(searchParams.get("trade_date"), `lte.${closing}`);
       assert.equal(searchParams.get("deleted_at"), "is.null");
       assert.equal(searchParams.get("assets.currency"), "eq.COP");
@@ -65,12 +71,14 @@ Deno.test("PRICES_HISTORY recupera COP fuera de las filas antiguas, conserva USD
       const asset_id = [copId, soldId, wrongId, wrongCurrencyId, noCurrencyId].find((id) => !cursor || id > cursor.slice(3));
       return Response.json(asset_id ? [{ asset_id, assets: { yahoo_symbol: assets[asset_id] } }] : []);
     }
-    if (pathname.endsWith("/market_prices")) {
-      if (request.method === "HEAD") return new Response(null, { headers: { "content-range": searchParams.get("asset_id") === `eq.${copId}` ? "0-0/1" : "*/0" } });
-      if (request.method === "GET") return Response.json([]);
-      const rows = await request.json();
-      for (const row of rows) legacySymbols.add(row.asset_id);
-      return new Response(null, { status: 201 });
+    if (pathname.endsWith("/rpc/insert_verified_price_history")) {
+      const { p_asset_id, p_symbol, p_points } = await request.json();
+      assert.equal(p_symbol, assets[p_asset_id]);
+      assert(p_points.some(({ price }: { price: number }) => price === 4100));
+      assert(!p_points.some(({ price }: { price: number }) => price === 4000 || price === 9999));
+      if (p_asset_id === copId) return Response.json({ inserted: 0, rejected: p_points.length });
+      verifiedSymbols.add(p_asset_id);
+      return Response.json({ inserted: p_points.length, rejected: 0 });
     }
     if (pathname.endsWith("/monthly_cop_prices")) {
       assert.equal(searchParams.get("on_conflict"), "asset_id,yahoo_symbol,quote_date");
@@ -100,8 +108,8 @@ Deno.test("PRICES_HISTORY recupera COP fuera de las filas antiguas, conserva USD
     for (const invalidId of [wrongId, wrongCurrencyId, noCurrencyId]) {
       assert(first.errors.some(({ assetId, message }) => assetId === invalidId && message.includes("no confirmó")), JSON.stringify(first.errors));
     }
-    assert.match(first.errors.find(({ assetId }) => assetId === copId)?.message ?? "", /2024-11-25.*2024-11-26.*2024-11-27.*2024-11-28/);
-    assert.deepEqual([...legacySymbols], [usdId]);
+    assert(first.errors.some(({ assetId, message }) => assetId === copId && /2024-11-25.*2024-11-26.*2024-11-27.*2024-11-28/.test(message)));
+    assert.deepEqual([...verifiedSymbols], [usdId]);
     assert.deepEqual(cursors, [null, ...[copId, soldId, wrongId, wrongCurrencyId, noCurrencyId].map((id) => `gt.${id}`)]);
     assert.deepEqual([...saved.keys()].sort(), [`${copId}/${opening}`, `${soldId}/${opening}`]);
     assert.deepEqual(saved.get(`${copId}/${opening}`), {
@@ -121,10 +129,10 @@ Deno.test("PRICES_HISTORY recupera COP fuera de las filas antiguas, conserva USD
     assert.equal(saved.size, 4);
 
     trmRequestFails = true;
-    legacySymbols.clear();
+    verifiedSymbols.clear();
     const failedTrm = await syncAssetPriceHistory(client, now);
     assert(failedTrm.errors.some(({ message }) => message.includes("503")));
-    assert.deepEqual([...legacySymbols], [usdId]);
+    assert.deepEqual([...verifiedSymbols], [usdId]);
     assert.equal(saved.size, 4);
   } finally {
     globalThis.fetch = originalFetch;
@@ -136,12 +144,13 @@ Deno.test("el histórico general de Yahoo no adopta el plazo del trabajador mens
   globalThis.fetch = (_input, init) => {
     assert.equal(init && "signal" in init ? init.signal : undefined, undefined);
     return Promise.resolve(Response.json({ chart: { result: [{
+      meta: { currency: "USD" },
       timestamp: [Date.parse(`${opening}T14:30:00Z`) / 1000],
-      indicators: { adjclose: [{ adjclose: [123.45] }] },
+      indicators: { quote: [{ close: [123.45] }] },
     }] } }));
   };
   try {
-    assert.deepEqual(await fetchYahooHistory("^GSPC"), { ok: true, value: [{ observedAt: `${opening}T14:30:00.000Z`, priceUsd: 123.45 }] });
+    assert.deepEqual(await fetchYahooHistory("^GSPC"), { ok: true, value: [{ observedAt: `${opening}T14:30:00.000Z`, price: 123.45, currency: "USD" }] });
   } finally {
     globalThis.fetch = original;
   }

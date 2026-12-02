@@ -97,11 +97,16 @@ describe("resumen mensual del portafolio", () => {
     const opening = new Map([[assetId, "100"]]);
     const brokers = [{ id: brokerId, code: "COP", name: "Bróker COP", currency: "COP" }];
     for (const currency of ["COP", null, undefined]) {
-      const catalog = [...assets, { ...assets[0], id: otherAssetId, currency }];
+      const catalog = [...assets, { ...assets[0], id: otherAssetId, currency, yahoo_symbol: "LOCAL.CL" }];
       const input = prepareMonthlyPortfolioSummary([usdBuy, otherBuy], catalog, brokers, january, true)!;
       expect(valueMonthlyPortfolioSummary(input, { opening, closing })).toMatchObject({
         openingValueUsd: "100", closingValueUsd: null, closingReason: currency === "COP" ? "NO_PRICE" : "UNSUPPORTED_CURRENCY",
         changeUsd: null, activity: { BUY: 1 },
+      });
+      expect(valueMonthlyPortfolioSummary(input, { opening, closing, closingCop: new Map([[otherAssetId, "180"]]) })).toMatchObject({
+        openingValueUsd: "100", closingValueUsd: currency === "COP" ? "290" : null,
+        closingReason: currency === "COP" ? null : "UNSUPPORTED_CURRENCY",
+        changeUsd: currency === "COP" ? "190" : null, activity: { BUY: 1 },
       });
       const sell = trade(3, "2025-01-20", { asset_id: otherAssetId, trade_type: "SELL" });
       const closed = prepareMonthlyPortfolioSummary([usdBuy, otherBuy, sell], catalog, brokers, january, true)!;

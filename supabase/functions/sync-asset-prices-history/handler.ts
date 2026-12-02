@@ -34,7 +34,7 @@ export async function handlePriceHistoryRequest(request: Request) {
 
     const { assetsProcessed, errors } = await syncAssetPriceHistory(supabase, now);
     await recordRunSuccess(supabase, runId, { assetsProcessed });
-    await invalidateCacheTag("asset-prices-history");
+    await Promise.all([invalidateCacheTag("asset-prices-history"), invalidateCacheTag("market-prices")]);
     return Response.json({ runId, assetsProcessed, errors });
   } catch (error) {
     if (claimed) {

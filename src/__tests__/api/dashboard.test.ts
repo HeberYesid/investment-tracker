@@ -10,14 +10,14 @@ function createBuilder(): MockBuilder {
   const builder: MockBuilder = {};
   const chainMethods = [
     "select", "insert", "update", "eq", "is",
-    "order", "range", "single", "maybeSingle", "limit", "gte", "lte", "in", "or",
+    "order", "range", "single", "maybeSingle", "limit", "gt", "gte", "lte", "in", "or",
   ];
   for (const method of chainMethods) {
     builder[method] = vi.fn().mockReturnValue(builder);
   }
   builder.then = vi.fn((resolve: (v: unknown) => void) => {
     const result = queuedResults.shift();
-    resolve(result ?? { data: null, error: null });
+    resolve(result ?? { data: [], error: null });
   });
   builders.push(builder);
   return builder;
@@ -81,7 +81,7 @@ function pushTrades(rows: { [key: string]: unknown; quantity: number; price_usd:
     ...row, id: `50000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     trade_date: row.trade_date ?? "2025-01-10", quantity: String(row.quantity),
     price_usd: String(row.price_usd), commission_usd: String(row.commission_usd),
-  })), error: null });
+  })), error: null, count: rows.length });
 }
 
 function pushPrices(rows: unknown[] = []) {
@@ -106,11 +106,11 @@ it("conserva las claves del agregado público y no activa el resumen por URL", a
   pushNoBenchmarkAsset();
   const response = await aggregateGET(new NextRequest("http://localhost/api/v1/dashboard/aggregate?includeMonthlySummary=true&monthlySummary=true"));
   expect(response.status).toBe(200);
-  expect(Object.keys(await response.json()).sort()).toEqual(["distribution", "evolution", "returns", "snapshot", "summary"]);
+  expect(Object.keys(await response.json()).sort()).toEqual(["comparison", "distribution", "evolution", "returns", "snapshot", "summary"]);
   const tables = mockSupabase.from.mock.calls.map(([table]) => table);
   expect(tables.filter((table) => table === "trades")).toHaveLength(1);
-  expect(tables.filter((table) => table === "market_prices")).toHaveLength(1);
-  expect(builders[0].select.mock.calls[0]).toHaveLength(1);
+  expect(tables.filter((table) => table === "eligible_market_prices")).toHaveLength(1);
+  expect(builders[0].select.mock.calls[0][1]).toEqual({ count: "exact" });
 });
 
 describe("GET /api/v1/dashboard/summary", () => {
@@ -216,6 +216,27 @@ it("el snapshot devuelve el diagnóstico agregado sin incorporar errores crudos"
 });
 
 describe("GET /api/v1/dashboard/distribution", () => {
+  it("combina alias de país y sector, mantiene faltantes separados y toma la peor frescura", async () => {
+    const ids = [assetId, "30000000-0000-4000-8000-000000000002", "30000000-0000-4000-8000-000000000003", "30000000-0000-4000-8000-000000000004"];
+    const queue = (missing = false) => {
+      pushTrades(ids.slice(0, missing ? 4 : 2).map((asset_id, i) => ({ asset_id, broker_id: brokerId,
+        trade_type: "BUY", quantity: 1, price_usd: i === 1 ? 25 : 5, commission_usd: 0, deleted_at: null,
+        assets: { ticker: `A${i}`, country: ["US", "United States", "Bermuda", null][i],
+          sector: ["Technology", "Information Technology", "Aeroespacial", null][i] },
+      })));
+      pushPrices([{ asset_id: assetId, price_usd: "75", observed_at: "2025-01-16T18:00:00Z", source: "YAHOO", delayed_until: null }]);
+    };
+    const endpoint = "http://localhost/api/v1/dashboard/distribution?dim=";
+    queue();
+    const country = await distributionGET(new NextRequest(endpoint + "country"));
+    expect(await country.json()).toMatchObject({ totalUsd: "100", slices: [{ label: "Estados Unidos", valueUsd: "100", holdingsCount: 2, percent: 100, staleness: "estimated" }] });
+    queue(true);
+    const sector = await distributionGET(new NextRequest(endpoint + "sector"));
+    expect(await sector.json()).toMatchObject({ totalUsd: "110", unclassified: true, slices: [
+      { label: "Tecnología", valueUsd: "100", holdingsCount: 2, staleness: "estimated" },
+      { label: "Sin clasificar", valueUsd: "5" }, { label: "Aeroespacial", valueUsd: "5" },
+    ] });
+  });
   it("returns 422 when dim is invalid", async () => {
     const request = new NextRequest("http://localhost/api/v1/dashboard/distribution?dim=currency");
     const response = await distributionGET(request);
@@ -292,10 +313,30 @@ it("las rutas actuales declaran indisponible el legado y las históricas conserv
   expect(annual.status).toBe(200);
   const annualBody = await annual.json();
   expect(ReturnsResponse.parse(annualBody)).toEqual(annualBody);
-  expect(annualBody).toMatchObject({ groupBy: "year", rows: [{ key: "2025", actualUsd: expect.any(Number), realizedPnlUsd: 0 }] });
+  expect(annualBody).toMatchObject({ groupBy: "year", rows: [] });
 });
 
 describe("GET /api/v1/dashboard/evolution", () => {
+  it("devuelve los mismos cortes que el agregado y conserva la moneda numérica", async () => {
+    const queue = () => {
+      pushTrades([{ asset_id: assetId, broker_id: brokerId, trade_type: "BUY", quantity: 10, price_usd: 100,
+        commission_usd: 0, total_invested_usd: 1000, deleted_at: null }]);
+      pushPrices();
+      pushHistoricalPrices([{ id: "a1000000-0000-4000-8000-000000000001", asset_id: assetId,
+        observed_at: "2025-02-28T15:00:00Z", price_usd: "150" }]);
+      pushHistoricalPrices();
+    };
+    const range = "?from=2025-01-15&to=2025-02-28";
+    queue();
+    const legacy = await evolutionGET(new NextRequest(`http://localhost/api/v1/dashboard/evolution${range}`));
+    expect(legacy.status).toBe(200);
+    const value = await legacy.json();
+    expect(value.points).toEqual([{ date: "2025-01-31", valueUsd: 1000 }, { date: "2025-02-28", valueUsd: 1500 }]);
+    queue(); pushNoBenchmarkAsset();
+    const aggregate = await aggregateGET(new NextRequest(`http://localhost/api/v1/dashboard/aggregate${range}`));
+    expect(aggregate.status).toBe(200);
+    expect((await aggregate.json()).evolution).toEqual(value);
+  });
   it("returns 422 when granularity is invalid", async () => {
     const request = new NextRequest("http://localhost/api/v1/dashboard/evolution?granularity=hourly");
     const response = await evolutionGET(request);

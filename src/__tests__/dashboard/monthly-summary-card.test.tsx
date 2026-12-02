@@ -49,7 +49,7 @@ describe("tarjeta de resumen mensual", () => {
     expect(within(card).getByText("USD 1.000,00")).toBeVisible();
     expect(within(card).getByText("USD 0,00")).toBeVisible();
     expect(within(card).getByText("Cambio de valor").nextElementSibling).toHaveTextContent("-USD 1.000,00");
-    expect(within(card).getByText(/precios históricos ajustados de la fuente/)).toHaveTextContent(/no es un cierre contable/);
+    expect(within(card).getByText(/cotizaciones históricas en USD/)).toHaveTextContent(/no es un cierre contable/);
     for (const [label, count] of [["Compras", "0"], ["Ventas", "1"], ["Transferencias entrantes de títulos", "0"],
       ["Transferencias salientes de títulos", "0"], ["Dividendos", "0"], ["Comisiones", "0"]]) {
       const term = within(card).getByText(label);

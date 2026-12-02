@@ -2,15 +2,15 @@
 
 ### Requirement: Asset price history backfill
 
-El lote diario `sync-asset-prices-history` (00:30 UTC) DEBE (MUST) sincronizar Yahoo para los activos con símbolo vinculado. Conserva el histórico USD de hasta dos años en `market_prices` con `source = 'PRICE_HISTORY'`. Para activos COP con operaciones vigentes, guarda por separado los cierres ajustados de las dos ventanas del último mes completo, con COP confirmado por Yahoo y el equivalente en USD calculado con la TRM oficial vigente en la fecha de la cotización. Un fallo por símbolo no detiene el lote.
+El lote diario `sync-asset-prices-history` (00:30 UTC) DEBE (MUST) sincronizar Yahoo para los activos con símbolo vinculado. El histórico general conserva hasta dos años de cierres originales, su moneda confirmada y su equivalente comprobado en USD en `market_prices` con `source = 'PRICE_HISTORY_VERIFIED'`. Para activos COP con operaciones vigentes, guarda por separado los cierres ajustados de las dos ventanas del último mes completo, con COP confirmado por Yahoo y el equivalente en USD calculado con la TRM oficial vigente en la fecha de la cotización. Un fallo por símbolo no detiene el lote.
 
 #### Scenario: Backfill inserts historical rows for held assets
-- **WHEN** se ejecuta el lote y Yahoo devuelve 520 cierres ajustados en USD para cada uno de dos activos USD con símbolos vinculados
-- **THEN** se guardan las filas `PRICE_HISTORY` con los importes y fechas del proveedor en el histórico USD existente.
+- **WHEN** se ejecuta el lote y Yahoo devuelve cierres en USD para dos activos USD con símbolos vinculados
+- **THEN** cada cierre original elegible se guarda como `PRICE_HISTORY_VERIFIED`, con la moneda y las fechas del proveedor.
 
 #### Scenario: Re-running the backfill is a no-op for existing dates
 - **WHEN** la sincronización recibe dos veces las mismas cotizaciones, incluidas dos ejecuciones COP concurrentes
-- **THEN** cada cierre COP verificable queda guardado una sola vez por activo, símbolo y fecha UTC; la deduplicación USD conserva su comportamiento.
+- **THEN** el histórico general mantiene una fila verificada por activo y día UTC sin reescribir las filas legadas; la serie mensual mantiene una fila por activo, símbolo y día UTC.
 
 #### Scenario: Single symbol failure does not abort the batch
 - **WHEN** Yahoo devuelve 404 para uno de los símbolos y datos válidos para otro
@@ -23,6 +23,14 @@ El lote diario `sync-asset-prices-history` (00:30 UTC) DEBE (MUST) sincronizar Y
 #### Scenario: Empty portfolio
 - **WHEN** no hay activos elegibles para el lote
 - **THEN** termina sin guardar cotizaciones.
+
+#### Scenario: Conversión con tasa histórica válida
+- **WHEN** Yahoo devuelve un cierre original de COP 40.000 y el histórico general tiene una tasa elegible de 0,00025 USD por COP
+- **THEN** el histórico general guarda COP 40.000 y USD 10; la serie mensual sigue usando el cierre ajustado y la TRM oficial.
+
+#### Scenario: Moneda o conversión desconocida
+- **WHEN** falta la moneda confirmada o una tasa COP→USD elegible para el histórico general
+- **THEN** el histórico general informa la omisión sin guardar un equivalente no verificable.
 
 #### Scenario: Histórico COP anterior y posición ya vendida
 - **WHEN** el activo COP tiene operaciones vigentes y estaba abierto al inicio o cierre del último mes, se cerró después de uno de esos cortes y ya hay filas con fuente `PRICE_HISTORY` etiquetadas USD

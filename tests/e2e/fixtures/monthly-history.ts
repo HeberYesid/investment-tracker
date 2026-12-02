@@ -16,7 +16,7 @@ globalThis.fetch = (async (input, init) => {
     return Response.json({ chart: { result: [{
       meta: { symbol, currency: "COP" },
       timestamp: [opening, closing].map((day) => Date.parse(`${day}T14:30:00Z`) / 1000),
-      indicators: { adjclose: [{ adjclose: [4000, 6000] }] },
+      indicators: { quote: [{ close: [4100, 6100] }], adjclose: [{ adjclose: [4000, 6000] }] },
     }] } });
   }
   if (url.hostname === "trm.test" && url.pathname === "/resource/32sa-8pi3.json") {

@@ -313,6 +313,7 @@ export function createYahooProvider(
       }
       const history: FetchedHistory = {
         symbol: meta.symbol ?? symbol,
+        currency: meta.currency,
         points,
       };
       return history;

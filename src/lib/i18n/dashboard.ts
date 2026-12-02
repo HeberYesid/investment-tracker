@@ -25,7 +25,7 @@ export const dashboardLabels = {
     },
     quoteAt: "Cotización del {date}",
     quoteSource: "Fuente: {source}",
-    quoteSources: { YAHOO: "Yahoo", STOOQ: "Stooq", BENCHMARK: "Benchmark", PRICE_HISTORY: "Histórico", BENCHMARK_HISTORY: "Histórico del benchmark" },
+    quoteSources: { YAHOO: "Yahoo", STOOQ: "Stooq", BENCHMARK: "Benchmark", PRICE_HISTORY: "Histórico", PRICE_HISTORY_VERIFIED: "Histórico verificado", BENCHMARK_HISTORY: "Histórico del benchmark" },
     staleBannerDescription:
       "Una o m\u00e1s cotizaciones tienen m\u00e1s de 2 horas sin actualizarse. Los totales podr\u00edan no reflejar el precio m\u00e1s reciente.",
     staleBannerDetail:
@@ -59,7 +59,7 @@ export const dashboardLabels = {
         DIVIDEND: "Dividendos",
         FEE: "Comisiones",
       },
-      sourceNote: "Valoración con precios históricos ajustados de la fuente; no es un cierre contable de tu extracto.",
+      sourceNote: "Valoración con cotizaciones históricas en USD; no es un cierre contable de tu extracto.",
       trmNote: "Los precios en COP se convierten con la TRM de la Superintendencia Financiera de Colombia vigente el día de cada cotización.",
       historyUnverified: "No se pudo comprobar el historial del resumen mensual",
       reasons: {
@@ -78,10 +78,15 @@ export const dashboardLabels = {
 
     evolutionTitle: "Evoluci\u00f3n del portafolio",
     evolutionEmpty: "A\u00fan no hay datos de evoluci\u00f3n.",
+    evolutionPartial: "Mes en curso · corte parcial",
+    evolutionGap: "Hay cortes sin valoración disponible.",
+    evolutionMarket: "Cotización de mercado",
+    evolutionEstimated: "Estimación con precios de operaciones",
+    evolutionValue: "Valor del portafolio",
     evolutionFootnote:
       "Valores estimados a partir de los precios de tus operaciones.",
     evolutionFootnoteHistorical:
-      "Valores basados en cotizaciones de mercado de fin de mes. Sincroniza para mantenerlos al d\u00eda.",
+      "Cierres valorados con cotizaciones de mercado.",
 
     distributionTitle: "Distribuci\u00f3n",
     distributionEmpty: "Sin datos de distribuci\u00f3n.",
@@ -100,7 +105,7 @@ export const dashboardLabels = {
     returnsTitle: "Rentabilidad",
     returnsEmpty: "Sin datos de rentabilidad.",
     groupYear: "Anual",
-    groupYearHint: "Rentabilidad calculada con el valor del portafolio al inicio y fin de cada a\u00f1o",
+    groupYearHint: "Rentabilidad ajustada por flujos (Dietz modificado). Las compras, ventas y transferencias se descuentan; los dividendos y comisiones afectan el resultado.",
     groupStock: "Por activo",
     groupBroker: "Por br\u00f3ker",
     returnsLabel: "Etiqueta",
@@ -126,8 +131,13 @@ export const dashboardLabels = {
       "Compara la rentabilidad de tu portafolio contra el S&P 500.",
     benchmarkEmpty:
       "A\u00fan no hay datos de benchmark. Se actualizar\u00e1n diariamente tras el primer sincronizado.",
-    benchmarkNoOverlap:
-      "El S&P 500 se sincroniz\u00f3 hace poco. La comparaci\u00f3n con tu portafolio aparecer\u00e1 en los pr\u00f3ximos d\u00edas, a medida que se acumulen datos hist\u00f3ricos del \u00edndice.",
+    benchmarkNoOverlap: "Se necesitan al menos dos cierres comunes con datos verificables para comparar.",
+    benchmarkCoverage: (from: string, to: string) => `Período común: ${from} al ${to}.`,
+    benchmarkPoints: (value: string) => `${value} pp`,
+    benchmarkReturnsThrough: "Hasta",
+    chartExportError: "No se pudo descargar la gráfica. Inténtalo de nuevo.",
+    chartExporting: "Exportando…",
+    chartDownload: "Descargar gráfico",
     benchmarkStaleBadge: "Benchmark desactualizado",
     benchmarkStaleTooltip:
       "La \u00faltima cotizaci\u00f3n del benchmark tiene m\u00e1s de 7 d\u00edas. La comparaci\u00f3n puede no reflejar el valor actual.",

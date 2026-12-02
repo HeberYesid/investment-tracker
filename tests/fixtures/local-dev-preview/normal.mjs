@@ -13,7 +13,7 @@ export async function startAnonymousBackend() {
       status = 401;
       data = { code: "bad_jwt", message: "Identidad no reconocida" };
     }
-    if ((req.method === "GET" && ["/rest/v1/trades", "/rest/v1/assets", "/rest/v1/market_prices"].includes(path)) ||
+    if ((req.method === "GET" && ["/rest/v1/trades", "/rest/v1/assets", "/rest/v1/market_prices", "/rest/v1/eligible_market_prices"].includes(path)) ||
         (req.method === "POST" && path === "/rest/v1/rpc/get_latest_market_prices")) {
       status = 200;
       data = [];
