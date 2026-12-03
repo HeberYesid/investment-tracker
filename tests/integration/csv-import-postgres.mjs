@@ -21,6 +21,8 @@ const outsider = randomUUID();
 const portfolio = randomUUID();
 const other = randomUUID();
 const asset = randomUUID();
+const dailyLegacyAsset = randomUUID();
+const dailyLegacyPoints = [20, 21].map((day) => ({ observedAt: `2025-02-${day}T20:00:00Z`, price: 40000, currency: "COP" }));
 const rowsFixture = (count, { invalidAt, currency = "USD", ticker = "CSVTEST" } = {}) => Array.from({ length: count }, (_, index) => ({
   id: randomUUID(), row_number: index + 1, raw_data_json: { ticker },
   parsed_data_json: index + 1 === invalidAt ? null : {
@@ -179,7 +181,17 @@ try {
       nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub')::uuid $$;
     grant usage on schema auth to anon, authenticated;`);
   const migrations = readdirSync(new URL("supabase/migrations/", root)).filter((file) => /^\d{4}_[\w-]+\.sql$/.test(file)).sort();
-  for (const file of migrations) sql(readFileSync(new URL(`supabase/migrations/${file}`, root), "utf8"));
+  for (const file of migrations) {
+    sql(readFileSync(new URL(`supabase/migrations/${file}`, root), "utf8"));
+    if (file.startsWith("0017_")) {
+      sql(`insert into public.assets (id,ticker,yahoo_symbol,asset_type,currency)
+        values ('${dailyLegacyAsset}','COPLEGACY','COPLEGACY.CL','STOCK','COP');
+        insert into public.fx_rates (from_currency,to_currency,rate,source,observed_at)
+        values ('COP','USD',0.0003,'fixture','2025-02-19T06:00:00Z');`);
+      assert.deepEqual(JSON.parse(sql(`set role service_role; select public.insert_verified_price_history(
+        '${dailyLegacyAsset}','COPLEGACY.CL',${jsonLiteral(dailyLegacyPoints)});`)), { inserted: 2, rejected: 0 });
+    }
+  }
   console.log(`Migraciones: ${migrations.map((file) => file.slice(0, 4)).join(", ")}`);
 
   sql(`insert into auth.users (id) values ('${owner}'), ('${editor}'), ('${viewer}'), ('${outsider}');
@@ -439,6 +451,36 @@ try {
     for (const id of [conflictingUsd, conflictingCop]) assert.match(result, new RegExp(`${id}\\|dudoso\\|`));
   }
   assertEqual(`select count(*) from public.market_prices where id in ('${conflictingUsd}', '${conflictingCop}') and history_evidence is null;`, 2);
+
+  assertEqual(`select count(*) from public.get_latest_market_prices(array['${dailyLegacyAsset}']::uuid[]);`, 0);
+  const dailyHistory = `select public.read_dashboard_price_history(array['${dailyLegacyAsset}']::uuid[], '2025-02-20', '2025-02-22')->>'count';`;
+  assertEqual(dailyHistory, 0);
+  const dailyFx = randomUUID();
+  sql(`insert into public.fx_rates (id,from_currency,to_currency,rate,source,observed_at) values
+    ('${dailyFx}','COP','USD',0.00025,'fixture','2025-02-20T06:00:00Z'),
+    (gen_random_uuid(),'COP','USD',0.00025,'fixture','2025-02-21T06:00:00Z');`);
+  const dailyLegacyId = sql(`select id from public.market_prices where asset_id = '${dailyLegacyAsset}'
+    and observed_at = '2025-02-20T20:00:00Z';`);
+  const dailyManifest = `create temporary table history_manifest (id uuid, asset_id uuid, symbol text, observed_at timestamptz,
+    currency text, price numeric, fx_id uuid, evidence text);
+    insert into history_manifest values ('${dailyLegacyId}','${dailyLegacyAsset}','COPLEGACY.CL',
+      '2025-02-20T20:00:00Z','COP',40000,'${dailyFx}','fixture Yahoo COP');\n`;
+  const recoverDailyLegacy = (apply) => docker([...sqlArgs, "-v", `apply=${apply}`], { input: dailyManifest + recovery });
+  assert.match(recoverDailyLegacy(false), /reemplazable/);
+  assertEqual(dailyHistory, 0);
+  assert.match(recoverDailyLegacy(true), /reemplazable/);
+  assert.match(recoverDailyLegacy(true), /verificado/);
+  assertEqual(dailyHistory, 1);
+  const writeDaily = `set role service_role; select public.insert_verified_price_history(
+    '${dailyLegacyAsset}','COPLEGACY.CL',${jsonLiteral(dailyLegacyPoints)});`;
+  await whileBlocked(writeDaily, writeDaily, async (secondOutcome) => {
+    assert.deepEqual(JSON.parse((await secondOutcome).stdout), { inserted: 0, rejected: 0 });
+  });
+  assertEqual(dailyHistory, 2);
+  assertEqual(`select price_usd from public.get_latest_market_prices(array['${dailyLegacyAsset}']::uuid[]);`, "10.00000000");
+  assertEqual(`select count(*) from public.market_prices where asset_id = '${dailyLegacyAsset}'
+    and source = 'PRICE_HISTORY_VERIFIED' and history_evidence is null and price_usd = 12;`, 2);
+
   sql(`insert into public.market_prices (asset_id,price,currency,price_usd,source,observed_at,history_evidence)
     select '${historicAsset}', 10, 'USD', 10, 'PRICE_HISTORY', '2025-04-01T00:00:00Z'::timestamptz + n * interval '1 minute', 'Fixture: cierre USD'
     from generate_series(0, 1000) n;`);

@@ -121,8 +121,6 @@ export class EtoroParser implements CsvBrokerParser {
       const event = { time, ticker, quantity: units, price };
       if (dividend || !id) {
         result.push(trade(event, dividend ? "DIVIDEND" : "BUY"));
-      } else if (rootsById.has(id)) {
-        if (!rootsById.get(id)) result.push(issue(source, "ETORO_ACTIVITY"));
       } else {
         const previous = purchases.get(id);
         if (previous && (!matchesTime(previous.time, time) || previous.ticker !== ticker || !equivalent(previous.quantity, units) || !equivalent(previous.price, price))) {
@@ -159,6 +157,9 @@ export class EtoroParser implements CsvBrokerParser {
         opening.ticker === first.ticker && matchesTime(opening.time, first.time));
       let consistent = !invalidOpenings.has(root) && (known !== undefined || (group.every(({ id }) => id === root) &&
         !possibleRemainder && !closingActivity.some(({ id, ticker }) => id !== root && ticker === first.ticker)));
+      // Si fecha y hora coinciden, solo un ID explícito permite distinguir los cierres.
+      consistent &&= !group.some((event) => !event.closeId && group.some((other) =>
+        other !== event && other.id === event.id && matchesTime(event.closeTime, other.closeTime)));
       for (const event of group) {
         const previous = unique.get(event.event);
         if (previous && (previous.closeTime !== event.closeTime || !equivalent(previous.quantity, event.quantity) ||
@@ -173,6 +174,20 @@ export class EtoroParser implements CsvBrokerParser {
       consistent &&= (known !== undefined || (confirmedTotal && events.length === 1 && !incompleteRoots.has(root))) &&
         (sold < opening.quantity || equivalent(sold, opening.quantity));
       consistent &&= group.every((event) => event.ticker === opening.ticker && matchesTime(event.time, opening.time) && equivalent(event.price, opening.price));
+      const verifiedRemainders = new Set<string>();
+      let soldBefore = 0;
+      for (const [index, event] of events.entries()) {
+        const aliasOpening = event.id === root ? undefined : purchases.get(event.id);
+        if (aliasOpening && !verifiedRemainders.has(event.id)) {
+          const previous = events[index - 1];
+          consistent &&= !incompleteRoots.has(root) && !invalidOpenings.has(event.id) && soldBefore > 0 && previous !== undefined &&
+            !matchesTime(event.closeTime, previous.closeTime) && aliasOpening.ticker === opening.ticker &&
+            matchesTime(aliasOpening.time, opening.time) && equivalent(aliasOpening.price, opening.price) &&
+            equivalent(aliasOpening.quantity, opening.quantity - soldBefore);
+          verifiedRemainders.add(event.id);
+        }
+        soldBefore += event.quantity;
+      }
       const finalClose = events[events.length - 1];
       const positionExhausted = equivalent(sold, opening.quantity);
       const ambiguousFinalClose = positionExhausted && events.some((event) => event !== finalClose && matchesTime(event.closeTime, finalClose.closeTime));
@@ -195,6 +210,7 @@ export class EtoroParser implements CsvBrokerParser {
       }
       for (const item of activityMatches) matchedActivity.add(item);
       purchases.delete(root);
+      for (const id of verifiedRemainders) purchases.delete(id);
       result.push(trade(opening, "BUY", JSON.stringify(["open", root])));
       for (const event of events) result.push(trade({ ...event, time: event.closeTime, price: event.closePrice }, "SELL", event.event, event.fees));
     }

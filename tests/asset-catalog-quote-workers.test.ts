@@ -43,10 +43,11 @@ function workerFixture(kind: typeof workers[number], failWork = false, tradeAsse
   const activeAsset = { asset_id: "asset-a", assets: { yahoo_symbol: "SYNTH", ticker: "SYNTH" } };
   const benchmark = { id: "benchmark", ticker: "^GSPC", yahoo_symbol: "^GSPC" };
 
-  const client = { rpc: async (_name: string, args: { p_asset_id: string; p_points: unknown[] }) => {
+  const rpc = vi.fn(async (_name: string, args: { p_asset_id: string; p_points: unknown[] }) => {
     inserts.push({ table: "market_prices", values: { asset_id: args.p_asset_id } });
     return { data: { inserted: args.p_points.length, rejected: 0, skipped: 0 }, error: null };
-  }, from: (table: string) => {
+  });
+  const client = { rpc, from: (table: string) => {
     let values: Record<string, unknown> = {};
     let inserting = false;
     let head = false;
@@ -96,7 +97,7 @@ function workerFixture(kind: typeof workers[number], failWork = false, tradeAsse
     return chain;
   } };
   clients.getServiceClient.mockReturnValue(client);
-  return { runs, inserts, cachedPrices };
+  return { runs, inserts, cachedPrices, rpc };
 }
 
 describe("símbolos del catálogo en los workers de precios", () => {
@@ -105,10 +106,11 @@ describe("símbolos del catálogo en los workers de precios", () => {
     const pending = { asset_id: "alta-pendiente", assets: { ...legacy.assets, requires_verified_quote_symbol: true } };
     const linked = { asset_id: "alta-verificada", assets: { ...pending.assets, yahoo_symbol: "ALFA.CO" } };
     const { runs, inserts } = workerFixture(kind, false, [legacy, pending, linked]);
-    fetchMock.mockImplementation(async () => Response.json({ chart: { result: [{
-      meta: { regularMarketPrice: 200, currency: "USD" }, timestamp: [1736942400],
-      indicators: { quote: [{ close: [80] }] },
-    }] } }));
+    fetchMock.mockImplementation(async (url) => {
+      const symbol = decodeURIComponent(new URL(String(url)).pathname.split("/").at(-1) ?? "");
+      return Response.json({ chart: { result: [{ meta: { regularMarketPrice: 200, currency: "USD", symbol },
+        timestamp: [1736942400], indicators: { quote: [{ close: [80] }] } }] } });
+    });
 
     const response = await handlers[workers.indexOf(kind)](new Request("http://localhost/fixture", {
       method: "POST", body: JSON.stringify({ runId }),
@@ -121,6 +123,20 @@ describe("símbolos del catálogo en los workers de precios", () => {
     expect(assetIds).toEqual(kind === "PRICES" ? [legacy.asset_id, linked.asset_id, "benchmark", "benchmark"] : [linked.asset_id]);
     expect(runs[0].status).toBe("SUCCESS");
   });
+
+  it("informa si el proveedor devuelve otro símbolo y no acredita ese cierre para el activo", async () => {
+    const { rpc } = workerFixture("PRICES_HISTORY");
+    fetchMock.mockResolvedValueOnce(Response.json({ chart: { result: [{
+      meta: { currency: "USD", symbol: "OTHER" }, timestamp: [1736942400], indicators: { quote: [{ close: [80] }] },
+    }] } }));
+    const response = await handlers[1](new Request("http://localhost/fixture", {
+      method: "POST", body: JSON.stringify({ runId }), headers: { "x-sync-dispatch-token": dispatchToken },
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ assetsProcessed: 0,
+      errors: [{ assetId: "asset-a", symbol: "SYNTH", message: expect.stringContaining("no confirmó el símbolo") }] });
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });
 
 describe("sincronización de cotizaciones solo con Yahoo", () => {
@@ -128,10 +144,29 @@ describe("sincronización de cotizaciones solo con Yahoo", () => {
     { asset_id: "apple", assets: { ticker: "AAPL", yahoo_symbol: "AAPL", currency: "USD", asset_type: "STOCK", exchange: "NASDAQ" } },
     { asset_id: "microsoft", assets: { ticker: "MSFT", yahoo_symbol: "MSFT", currency: "USD", asset_type: "STOCK", exchange: "NASDAQ" } },
   ];
-  const yahooQuote = () => Response.json({ chart: { result: [{
-    meta: { regularMarketPrice: 200, currency: "USD" }, timestamp: [1736942400],
+  const yahooQuote = (symbol = "^GSPC") => Response.json({ chart: { result: [{
+    meta: { regularMarketPrice: 200, currency: "USD", symbol }, timestamp: [1736942400],
     indicators: { quote: [{ close: [80] }] },
   }] } });
+
+  it.each(["USD", "COP", "EUR", undefined])("persiste en el fallback del benchmark solo histórico en USD explícito (%s)", async (currency) => {
+    const { rpc } = workerFixture("PRICES", false, []);
+    fetchMock.mockImplementation(async (input) => new URL(String(input)).searchParams.get("range") === "2y"
+      ? Response.json({ chart: { result: [{ meta: { symbol: "^GSPC", currency }, timestamp: [1736942400],
+        indicators: { quote: [{ close: [80] }] } }] } })
+      : yahooQuote());
+
+    const response = await handlers[0](new Request("http://localhost/fixture", { method: "POST", body: JSON.stringify({ runId }) }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ benchmarkBackfill: { inserted: currency === "USD" ? 1 : 0 } });
+    if (currency === "USD") {
+      expect(rpc).toHaveBeenCalledExactlyOnceWith("save_verified_price_history", expect.objectContaining({
+        p_asset_id: "benchmark", p_source: "BENCHMARK_HISTORY", p_currency: "USD", p_symbol: "^GSPC",
+      }));
+    } else {
+      expect(rpc).not.toHaveBeenCalled();
+    }
+  });
 
   it.each([
     { failure: "HTTP 429", code: "RATE_LIMITED", message: "Yahoo: 429 for AAPL" },
@@ -145,7 +180,7 @@ describe("sincronización de cotizaciones solo con Yahoo", () => {
         if (failure === "error de red") throw new Error("Fallo simulado de red");
         return new Response(null, { status: 429 });
       }
-      return yahooQuote();
+      return yahooQuote(decodeURIComponent(url.pathname.split("/").at(-1) ?? ""));
     });
 
     const response = await handlers[0](new Request("http://localhost/fixture", { method: "POST", body: JSON.stringify({ runId }) }));

@@ -21,14 +21,26 @@ create unique index if not exists market_prices_verified_history_idx
   on public.market_prices (source, asset_id, observed_at)
   where history_evidence is not null and source in ('PRICE_HISTORY', 'BENCHMARK_HISTORY');
 
+-- El COP de 0017 queda intacto, pero no reserva el día sin evidencia de su FX.
+create unique index if not exists market_prices_eligible_verified_asset_day_idx
+  on public.market_prices (asset_id, ((observed_at at time zone 'UTC')::date))
+  where source = 'PRICE_HISTORY_VERIFIED' and (
+    currency = 'USD' or (currency = 'COP' and history_evidence is not null and history_fx_rate_id is not null)
+  );
+drop index if exists public.market_prices_verified_asset_day_idx;
+
 create or replace view public.eligible_market_prices with (security_invoker = true) as
 select mp.*
 from public.market_prices mp
 where mp.price_usd > 0 and mp.price_usd < 'Infinity'::numeric
   and (mp.source not in ('PRICE_HISTORY', 'BENCHMARK_HISTORY') or mp.history_evidence is not null)
+  and (mp.source <> 'PRICE_HISTORY_VERIFIED' or mp.currency = 'USD'
+    or (mp.currency = 'COP' and mp.history_evidence is not null and mp.history_fx_rate_id is not null))
   and (mp.source <> 'PRICE_HISTORY' or not exists (
     select 1 from public.market_prices verified
     where verified.asset_id = mp.asset_id and verified.source = 'PRICE_HISTORY_VERIFIED'
+      and (verified.currency = 'USD' or (verified.currency = 'COP'
+        and verified.history_evidence is not null and verified.history_fx_rate_id is not null))
       and (verified.observed_at at time zone 'UTC')::date = (mp.observed_at at time zone 'UTC')::date
   ));
 
@@ -63,7 +75,9 @@ as $$
     select distinct on (utc_day) p_asset_id, price, currency, price_usd, 'PRICE_HISTORY_VERIFIED', "observedAt",
       'Yahoo Finance chart: ' || p_symbol, fx_id
     from eligible order by utc_day, "observedAt" desc, price desc
-    on conflict (asset_id, ((observed_at at time zone 'UTC')::date)) where source = 'PRICE_HISTORY_VERIFIED'
+    on conflict (asset_id, ((observed_at at time zone 'UTC')::date)) where source = 'PRICE_HISTORY_VERIFIED' and (
+      currency = 'USD' or (currency = 'COP' and history_evidence is not null and history_fx_rate_id is not null)
+    )
     do nothing returning id
   )
   select jsonb_build_object('inserted', (select count(*) from inserted),

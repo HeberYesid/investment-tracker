@@ -20,15 +20,19 @@ Las cotizaciones históricas legadas sin evidencia suficiente de moneda y proced
 - **WHEN** se repite la recuperación sobre los mismos datos y evidencia locales
 - **THEN** no se duplican cotizaciones elegibles ni se cambian filas sin evidencia, y la clasificación conserva la justificación por punto.
 
+#### Scenario: Actualización de un cierre COP anterior a la evidencia de FX
+- **WHEN** ya existe un `PRICE_HISTORY_VERIFIED` en COP sin referencia a la tasa de ese día
+- **THEN** se preserva la fila original fuera de la valoración y el día sigue disponible para un cierre con FX aplicable, guardado por el escritor diario o por recuperación local.
+
 ## MODIFIED Requirements
 
 ### Requirement: Asset price history backfill
 
-El sistema DEBE (MUST) mantener el backfill diario de `sync-asset-prices-history` a las 00:30 UTC para los activos vigentes elegibles con símbolo Yahoo. Cada punto de los últimos dos años con precio y moneda verificables conserva `price`, `currency`, `observed_at` y `source: PRICE_HISTORY`; `price_usd` coincide con el original en USD o usa FX COP→USD aplicable al corte. La escritura es idempotente por activo y punto histórico; las incidencias se informan sin abortar los demás símbolos.
+El sistema DEBE (MUST) mantener el backfill diario de `sync-asset-prices-history` a las 00:30 UTC para los activos vigentes elegibles con símbolo Yahoo. Cada punto de los últimos dos años con símbolo confirmado, precio y moneda verificables conserva `price`, `currency`, `observed_at` y `source: PRICE_HISTORY_VERIFIED`; `price_usd` coincide con el original en USD o usa FX COP→USD aplicable al corte. La escritura es idempotente por activo y día UTC; las incidencias se informan sin abortar los demás símbolos.
 
 #### Scenario: Backfill inserts historical rows for held assets
 - **WHEN** se ejecuta el cron y Yahoo devuelve aproximadamente 520 cierres elegibles en USD para cada uno de AAPL y MSFT
-- **THEN** se inserta un `PRICE_HISTORY` por par `(asset_id, observed_at)`, con aproximadamente 1.040 puntos con precio original igual a `price_usd`.
+- **THEN** se inserta un `PRICE_HISTORY_VERIFIED` por activo y día UTC, con aproximadamente 1.040 puntos con precio original igual a `price_usd`.
 
 #### Scenario: Re-running the backfill is a no-op for existing dates
 - **WHEN** se ejecuta de nuevo para los mismos pares de activo y fecha que ya tienen una cotización elegible
@@ -50,6 +54,6 @@ El sistema DEBE (MUST) mantener el backfill diario de `sync-asset-prices-history
 - **WHEN** Yahoo devuelve COP 40.000 y el corte dispone de tasa verificable COP→USD `1/4000`
 - **THEN** se persiste `price: 40000`, `currency: "COP"` y `price_usd: 10`.
 
-#### Scenario: FX ausente, posterior o moneda no admitida
-- **WHEN** Yahoo devuelve un cierre COP sin FX aplicable al corte (incluida una tasa únicamente posterior), un cierre sin moneda o un cierre en moneda no admitida
+#### Scenario: Símbolo discrepante, FX ausente o moneda no admitida
+- **WHEN** Yahoo devuelve otro símbolo o no lo informa, devuelve un cierre COP sin FX aplicable al corte (incluida una tasa únicamente posterior), o devuelve un cierre sin moneda o en moneda no admitida
 - **THEN** no se persiste ese punto, se deja una incidencia explícita y se conservan los puntos elegibles de la corrida.

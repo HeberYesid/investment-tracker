@@ -40,6 +40,10 @@ El importador DEBE (MUST) mostrar como incidencia el cierre con información inc
 - **WHEN** una fila cerrada no tiene fecha de cierre válida, la moneda del precio no se puede demostrar, las hojas discrepan o un posible remanente tiene ID nuevo sin relación verificable
 - **THEN** se informa la incidencia sin asignar fecha actual, asumir USD ni tratar ese remanente dudoso como nueva compra.
 
+#### Scenario: Cierres de la misma posición que no se pueden distinguir
+- **WHEN** los datos no permiten distinguir una copia del mismo cierre de dos cierres distintos
+- **THEN** se señalan las filas y se conserva la apertura comprobable sin registrar una venta ambigua.
+
 ### Requirement: Actividad y comisiones existentes de eToro
 
 El importador DEBE (MUST) conservar las aperturas y dividendos verificables y las comisiones asociadas comprobables una sola vez.
@@ -47,3 +51,7 @@ El importador DEBE (MUST) conservar las aperturas y dividendos verificables y la
 #### Scenario: Apertura, cierre, dividendos y comisiones
 - **WHEN** el extracto tiene una apertura acreditada, un dividendo, una posición cerrada con apertura y cierre completos y una comisión asociada también listada como cargo suelto
 - **THEN** se conservan las operaciones válidas y la comisión asociada una sola vez, y no se registra otro cargo por la misma comisión.
+
+#### Scenario: Una fila inválida declara un remanente
+- **WHEN** una fila de cierre no verificable declara que otra apertura válida de `Actividad` es un remanente
+- **THEN** la relación dudosa se señala sin descartar la apertura acreditada en `Actividad`.

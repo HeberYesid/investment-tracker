@@ -9,10 +9,10 @@ import { EtradingBancolombiaParser } from "@/lib/csv/parsers/etrading-bancolombi
 import type { ParsedCsvTrade } from "@/lib/csv/types";
 import { validateParsedRows } from "@/lib/csv/validation";
 import { buildPositionLedger, QUANTITY_SCALE } from "@/lib/calculations/position-ledger";
-import { xtbCashOperations } from "../../../tests/fixtures/files/xtb-cash-operations";
+import { xtbCashOperations } from "../../fixtures/files/xtb-cash-operations";
 
 function readFixtureAsBuffer(name: string): ArrayBuffer {
-  const buf = readFileSync(resolve(__dirname, "../../../tests/fixtures/files", name));
+  const buf = readFileSync(resolve(__dirname, "../../fixtures/files", name));
   // Create a fresh ArrayBuffer that is a copy of the file data
   const ab = new ArrayBuffer(buf.byteLength);
   new Uint8Array(ab).set(buf);
@@ -102,7 +102,10 @@ describe("EtoroParser (XLSX real format)", () => {
   });
 
   it("mantiene una apertura y dos cierres parciales con remanente vinculado", () => {
-    const rows = parseWorkbook([["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10]], [
+    const rows = parseWorkbook([
+      ["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10],
+      ["P2", "Posición abierta", "17/01/2025", "ACME/USD", 600, 6],
+    ], [
       ["P1", "Acme (ACME)", "Long", "Acciones", 4, "17/01/2025", "18/01/2025", 100, 110, "C1"],
       ["P2", "Acme (ACME)", "Long", "Acciones", 6, "17/01/2025", "19/01/2025", 100, 110, "C2", "P1"],
     ]);
@@ -111,6 +114,26 @@ describe("EtoroParser (XLSX real format)", () => {
     ]);
     expect(balance(rows, "2025-01-18")?.balance?.quantity).toBe(6n * QUANTITY_SCALE);
     expect(balance(rows, "2025-01-19")?.balance?.quantity).toBe(0n);
+  });
+
+  it("conserva una apertura de Actividad si un cierre inválido declara que es un remanente", () => {
+    const rows = parseWorkbook([["P2", "Posición abierta", "17/01/2025", "ACME/USD", 600, 6]], [
+      ["P2", "Acme (ACME)", "Long", "Acciones", 6, "17/01/2025", "19/01/2025", 100, "", "C2", "P1"],
+    ]);
+    expect(rows.filter(({ valid }) => valid).map(({ parsed }) => [parsed?.trade_type, parsed?.quantity])).toEqual([["BUY", 6]]);
+    expect(rows.filter(({ valid }) => !valid).map(({ raw }) => raw["ID de posición"])).toEqual(["P2"]);
+  });
+
+  it("no descarta una apertura de Actividad si sus unidades contradicen el remanente", () => {
+    const rows = parseWorkbook([
+      ["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10],
+      ["P2", "Posición abierta", "17/01/2025", "ACME/USD", 800, 8],
+    ], [
+      ["P1", "Acme (ACME)", "Long", "Acciones", 4, "17/01/2025", "18/01/2025", 100, 110, "C1"],
+      ["P2", "Acme (ACME)", "Long", "Acciones", 6, "17/01/2025", "19/01/2025", 100, 110, "C2", "P1"],
+    ]);
+    expect(rows.filter(({ valid }) => valid).map(({ parsed }) => [parsed?.trade_type, parsed?.quantity])).toEqual([["BUY", 10], ["BUY", 8]]);
+    expect(rows.filter(({ valid }) => !valid)).toHaveLength(2);
   });
 
   it("no infiere una apertura del tamaño vendido cuando Actividad identifica un cierre parcial", () => {
@@ -161,6 +184,15 @@ describe("EtoroParser (XLSX real format)", () => {
     expect(rows.map(({ valid, parsed }) => [valid, parsed?.trade_type, parsed?.quantity])).toEqual([
       [true, "BUY", 10], [true, "SELL", 5], [true, "SELL", 5],
     ]);
+  });
+
+  it.each(["", "C1"])("señala dos cierres del mismo día si uno carece de ID u hora que lo distinga (%s)", (closeId) => {
+    const close = ["P1", "Acme (ACME)", "Long", "Acciones", 5, "17/01/2025", "18/01/2025", 100, 110];
+    const rows = parseWorkbook([["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10]], [
+      close, [...close, closeId],
+    ]);
+    expect(rows.filter(({ valid }) => valid).map(({ parsed }) => [parsed?.trade_type, parsed?.quantity])).toEqual([["BUY", 10]]);
+    expect(rows.filter(({ valid }) => !valid).map(({ raw }) => raw.Fila)).toEqual(["2", "3"]);
   });
 
   it("señala los cierres con IDs distintos si sus fechas no permiten comprobar cuál agotó el saldo", () => {

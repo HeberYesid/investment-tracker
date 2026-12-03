@@ -2,7 +2,7 @@
 
 ### Requirement: Evolution series uses historical market prices per bucket
 
-Por cada activo abierto al corte, la evolución DEBE (MUST) usar el `price_usd` del `PRICE_HISTORY` elegible más reciente con `observed_at <= bucketDate`. El valor del corte es la suma de cantidad abierta por ese precio. Sin histórico elegible al corte, se conserva el último precio de operación `BUY` o `SELL` vigente hasta esa fecha; `DIVIDEND`, `FEE`, `TRANSFER_IN` y `TRANSFER_OUT` no aportan precio de respaldo. El histórico legado sin moneda acreditada se excluye de la selección.
+Por cada activo abierto al corte, la evolución DEBE (MUST) usar el `price_usd` del cierre elegible más reciente (`PRICE_HISTORY_VERIFIED` o `PRICE_HISTORY`) con `observed_at <= bucketDate`. El valor del corte es la suma de cantidad abierta por ese precio. Sin histórico elegible al corte, se conserva el último precio de operación `BUY` o `SELL` vigente hasta esa fecha; `DIVIDEND`, `FEE`, `TRANSFER_IN` y `TRANSFER_OUT` no aportan precio de respaldo. El histórico legado sin moneda acreditada o sin evidencia de FX aplicable para COP se excluye de la selección.
 
 #### Scenario: Held asset has historical prices for every bucket
 - **WHEN** un activo comprado antes de enero se mantiene hasta abril y existe un cierre histórico elegible de fin de mes en cada corte
