@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { updateSession } from "@/lib/supabase/middleware";
 
 vi.mock("@/lib/supabase/middleware", () => ({
@@ -68,9 +69,18 @@ describe("proxy code redirect", () => {
 
 it.each([
   ["GET", "/auth/callback?flow=recovery&code=example"],
+  ["POST", "/api/v1/auth/signup"],
   ["POST", "/api/v1/auth/recovery/update"],
 ])("deja %s %s a su handler sin publicar cookies previas", async (method, path) => {
   const response = await proxy(new NextRequest(`https://test.example.com${path}`, { method }));
   expect(updateSession).not.toHaveBeenCalled();
   expect(response.headers.get("set-cookie")).toBeNull();
+  if (method === "POST") expect(checkRateLimit).toHaveBeenCalledOnce();
+});
+
+it("rechaza el alta al superar el límite antes de tocar la sesión", async () => {
+  vi.mocked(checkRateLimit).mockReturnValueOnce({ allowed: false, remaining: 0, reset: 0 });
+  const response = await proxy(new NextRequest("https://test.example.com/api/v1/auth/signup", { method: "POST" }));
+  expect(response.status).toBe(429);
+  expect(updateSession).not.toHaveBeenCalled();
 });

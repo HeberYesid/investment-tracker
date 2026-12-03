@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     }
     const body = await result.json().catch(() => null);
     if (body?.error_code === "weak_password" || body?.code === "weak_password") {
-      return privateAuthResponse(badRequest(authStrings.recovery.weakPassword));
+      return privateAuthResponse(badRequest(authStrings.fields.weakPassword));
     }
     if (body?.error_code === "same_password" || body?.code === "same_password") {
       return privateAuthResponse(badRequest(authStrings.recovery.samePassword));

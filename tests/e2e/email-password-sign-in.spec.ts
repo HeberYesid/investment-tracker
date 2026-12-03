@@ -5,7 +5,7 @@ import {
   accountIds, accountSnapshot, createPasswordAccount, ephemeralSettings, expireRecoveryMail, expectCurrentPassword,
   expectGuestApi, expectNoRecoveryForm, expectPasswordRejected, expectPasswordSaved, expectRecoveryForm,
   expectUpdateRejected, invalidCredentials, magicMail, magicSignIn, markSessionForRefresh, neutralMessage, permitCookie, post, recovery,
-  recoveryForm, recoveryMail, recoveryTitle, revokeSession, savePassword, signin, signOut, site, submitRecovery,
+  recoveryForm, recoveryMail, recoveryTitle, revokeSession, savePassword, signin, signOut, signupMail, site, submitRecovery,
   testEmail, testPassword, update, updatePage, verifierCookie, verifyMailLink, visitCallback, watchPost, withNext,
 } from "./email-password-sign-in.helpers";
 
@@ -13,13 +13,14 @@ const test = base.extend<{ ephemeral: ReturnType<typeof ephemeralSettings> }>({
   ephemeral: [async ({ baseURL, request }, use) => {
     const settings = ephemeralSettings(baseURL);
     // El proxy cuenta la IP de loopback para todo el worker. Dar a cada caso
-    // presupuesto suficiente conserva el límite real durante sus peticiones.
+    // presupuesto suficiente conserva el límite real durante sus peticiones;
+    // el recorrido de identidad y permisos supera las 20 llamadas a la API.
     await expect.poll(async () => {
       const probe = await request.get("/api/v1/health", { maxRedirects: 0 });
       const remaining = Number(probe.headers()["x-ratelimit-remaining"] ?? "0");
       await probe.dispose();
       return remaining;
-    }, { intervals: [1_000, 2_000, 5_000], timeout: 65_000 }).toBeGreaterThanOrEqual(20);
+    }, { intervals: [1_000, 2_000, 5_000], timeout: 65_000 }).toBeGreaterThanOrEqual(35);
     await use(settings);
   }, { auto: true, timeout: 70_000 }],
 });
@@ -30,6 +31,7 @@ const emailField = (page: Page) => page.getByLabel("Correo electrónico", { exac
 const passwordField = (page: Page) => page.getByLabel("Contraseña", { exact: true });
 const newPasswordField = (page: Page) => page.getByLabel("Nueva contraseña", { exact: true });
 const submitLogin = (page: Page) => page.getByRole("button", { name: "Iniciar sesión", exact: true });
+const signup = "/api/v1/auth/signup";
 
 async function expectAuthError(page: Page) {
   await expect(page).toHaveURL(/^http:\/\/localhost:3100\/auth\/error(?:\?|$)/);
@@ -74,6 +76,68 @@ test("entra con contraseña y el servidor y API ven la cuenta", async ({ page, e
     expect(await result.json()).toEqual({ next: "/" });
     if (next === undefined) await signOut(page);
   }
+});
+
+test("crea una cuenta con contraseña y conserva sus credenciales al repetir el registro", async ({ page, ephemeral }, testInfo) => {
+  test.setTimeout(45_000);
+  const email = testEmail();
+  const password = testPassword();
+  expect(await accountIds(ephemeral, email)).toEqual([]);
+  await page.goto(withNext(destination));
+  await page.getByRole("link", { name: "Crear cuenta", exact: true }).click();
+  const signupForm = page.getByRole("form", { name: "Crea tu cuenta" });
+  const signupEmail = signupForm.getByLabel("Correo electrónico", { exact: true });
+  const signupPassword = signupForm.getByLabel("Contraseña", { exact: true });
+  await expect(signupEmail).toHaveAttribute("autocomplete", "username");
+  await expect(signupPassword).toHaveAttribute("autocomplete", "new-password");
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  await signupEmail.focus();
+  await signupEmail.fill(email);
+  await page.keyboard.press("Tab");
+  await expect(signupPassword).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await signupEmail.clear();
+  await page.screenshot({ path: testInfo.outputPath("registro-320.png"), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({ path: testInfo.outputPath("registro-1280.png"), fullPage: true });
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  await signupEmail.fill(email);
+  const link = await signupMail(page, ephemeral, email, async () => {
+    await signupPassword.fill(password);
+    const completed = watchPost(page, signup);
+    await signupPassword.press("Enter");
+    const response = await completed;
+    expect(response.status()).toBe(200);
+    expect(await response.headerValue("cache-control")).toContain("no-store");
+    await expect(page.getByRole("status")).toContainText("Ábrelo en este mismo navegador");
+    await expectGuestApi(page);
+  });
+  await visitCallback(page, await verifyMailLink(link));
+
+  await expectSignedIn(page, destination);
+  const account = await accountSnapshot(page, ephemeral);
+  expect(account.email).toBe(email);
+  expect(account.profiles).toEqual([expect.objectContaining({ id: account.id })]);
+  expect(account.owned).toEqual([{ id: expect.any(String), name: "Mi portafolio" }]);
+  expect(account.memberships).toEqual([expect.objectContaining({ portfolio_id: account.owned[0].id, role: "OWNER" })]);
+  await signOut(page);
+
+  const differentPassword = testPassword();
+  const repeated = await post(page.request, signup, { email, password: differentPassword });
+  expect(repeated.status()).toBe(200);
+  expect(await repeated.json()).toEqual({ message: expect.any(String) });
+  expect(repeated.headersArray().some(({ name, value }) =>
+    name.toLowerCase() === "set-cookie" && value.includes("-code-verifier"))).toBe(false);
+  await expectPasswordRejected(page, email, differentPassword);
+
+  await page.goto(withNext(destination));
+  await emailField(page).fill(email);
+  await passwordField(page).fill(password);
+  await submitLogin(page).click();
+  await expectSignedIn(page, destination);
+  expect(await accountSnapshot(page, ephemeral)).toEqual(account);
+  expect(await accountIds(ephemeral, email)).toEqual([account.id]);
 });
 
 test("el enlace mágico conserva el registro y acceso existentes", async ({ page, ephemeral }) => {
