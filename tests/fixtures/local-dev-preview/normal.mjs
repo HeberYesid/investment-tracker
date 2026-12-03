@@ -14,9 +14,10 @@ export async function startAnonymousBackend() {
       data = { code: "bad_jwt", message: "Identidad no reconocida" };
     }
     if ((req.method === "GET" && ["/rest/v1/trades", "/rest/v1/assets", "/rest/v1/market_prices", "/rest/v1/eligible_market_prices"].includes(path)) ||
-        (req.method === "POST" && path === "/rest/v1/rpc/get_latest_market_prices")) {
+        (req.method === "POST" && ["read_dashboard_trades", "read_dashboard_latest_prices", "read_dashboard_price_history"]
+          .some((rpc) => path === `/rest/v1/rpc/${rpc}`))) {
       status = 200;
-      data = [];
+      data = req.method === "POST" ? { count: 0, rows: [] } : [];
     }
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(data));

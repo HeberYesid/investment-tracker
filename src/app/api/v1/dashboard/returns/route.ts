@@ -35,8 +35,7 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json(aggregateCurrentReturns(buildDashboardValuation(data), groupBy));
-  } catch (err) {
-    if (err instanceof Error) return badRequest(err.message);
+  } catch {
     return serverError();
   }
 }

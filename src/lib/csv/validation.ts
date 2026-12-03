@@ -29,7 +29,11 @@ export function validateParsedRows(
     const row = rows[i];
     const rowNumber = i + 1;
     if ("issue" in row) {
-      results.push({ rowNumber, valid: false, error: getImportLabels().xtbFeeIssues[row.issue], parsed: null, raw: row.raw });
+      const labels = getImportLabels();
+      const error = row.issue === "ETORO_CLOSE" || row.issue === "ETORO_ACTIVITY"
+        ? `${labels.etoroIssues[row.issue]} ${row.raw.Hoja}, fila ${row.raw.Fila}${row.raw["ID de posición"] ? ` (posición ${row.raw["ID de posición"]})` : ""}.`
+        : labels.xtbFeeIssues[row.issue];
+      results.push({ rowNumber, valid: false, error, parsed: null, raw: row.raw });
       continue;
     }
     const raw: RawCsvRow = {
@@ -91,7 +95,7 @@ export function validateParsedRows(
     }
 
     // Duplicate detection (hash of key fields)
-    const hash = hashRow(row);
+    const hash = brokerCode === "ETORO" && row.etoro_event_id ? row.etoro_event_id : hashRow(row);
     if (seenHashes.has(hash)) {
       errors.push("Fila duplicada en el mismo archivo.");
     }

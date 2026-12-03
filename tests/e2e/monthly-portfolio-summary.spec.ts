@@ -92,8 +92,8 @@ const monthlyTest = test.extend<{
         buy(futureId, current, 5), buy(partialId, start, 1),
       ])).error).toBeNull();
       expect((await admin.from("market_prices").insert([
-        { id: quoteIds[0], asset_id: asset.id, price: 100, price_usd: 100, source: "PRICE_HISTORY", currency: "USD", observed_at: `${opening}T23:59:59Z` },
-        { id: quoteIds[1], asset_id: asset.id, price: 110, price_usd: 110, source: "PRICE_HISTORY", currency: "USD", observed_at: `${end}T23:59:59Z` },
+        { id: quoteIds[0], asset_id: asset.id, price: 100, price_usd: 100, source: "PRICE_HISTORY", currency: "USD", observed_at: `${opening}T23:59:59Z`, history_evidence: "Fixture E2E: cierre USD" },
+        { id: quoteIds[1], asset_id: asset.id, price: 110, price_usd: 110, source: "PRICE_HISTORY", currency: "USD", observed_at: `${end}T23:59:59Z`, history_evidence: "Fixture E2E: cierre USD" },
         { id: quoteIds[2], asset_id: asset.id, price: 120, price_usd: 120, source: "YAHOO", currency: "USD", observed_at: now.toISOString() },
       ])).error).toBeNull();
 
@@ -124,6 +124,8 @@ const monthlyTest = test.extend<{
     } finally {
       const result = await admin.from("market_prices").delete().in("id", quoteIds);
       const failures = result.error ? [`cotizaciones: ${result.error.code}`] : [];
+      const dependent = await admin.from("market_prices").delete().in("history_fx_rate_id", fxIds);
+      if (dependent.error) failures.push(`cierres COP: ${dependent.error.code}`);
       const fx = await admin.from("fx_rates").delete().in("id", fxIds);
       if (fx.error) failures.push(`tasas: ${fx.error.code}`);
       for (const id of cleanupUsers) {

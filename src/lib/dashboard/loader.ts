@@ -1,10 +1,12 @@
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import type { AssetMeta, BrokerMeta, DashboardTrade } from "@/lib/calculations/holdings";
 import { isCivilDate, parseLedgerDecimal, type LedgerAsset, type LedgerPrice, type LedgerTrade } from "@/lib/calculations/position-ledger";
 import type { MarketPriceRow } from "@/lib/calculations/pricing";
 import { createServiceSupabaseClient } from "@/lib/supabase/server";
+import { TRADE_TYPES } from "@/lib/validations/trades";
 
 export type HistoricalPriceRow = {
   asset_id: string;
@@ -29,65 +31,43 @@ export type DashboardDataWithLedger = DashboardData & {
   ledgerTradesComplete?: boolean;
 };
 
-type TradeRow = Omit<LedgerTrade, "trade_type"> & {
-  trade_type: DashboardTrade["trade_type"];
-  total_invested_usd: number;
-  assets:
-    | Omit<LedgerAsset, "id">
-    | Array<Omit<LedgerAsset, "id">>
-    | null;
-  brokers:
-    | { code: string; name: string }
-    | Array<{ code: string; name: string }>
-    | null;
-};
+const decimalText = z.string().regex(/^-?\d+(?:\.\d+)?$/);
+const tradeRow = z.object({
+  id: z.guid(), asset_id: z.guid(), broker_id: z.guid(), trade_type: z.enum(TRADE_TYPES),
+  trade_date: z.string(), quantity: decimalText, price_usd: decimalText, commission_usd: decimalText,
+  total_invested_usd: decimalText, deleted_at: z.null(),
+  assets: z.object({ ticker: z.string(), name: z.string().nullable(), sector: z.string().nullable(),
+    country: z.string().nullable(), exchange: z.string().nullable(), currency: z.string().nullable(),
+    yahoo_symbol: z.string().nullable() }).nullable(),
+  brokers: z.object({ code: z.string(), name: z.string() }).nullable(),
+});
+const timestamp = z.iso.datetime({ offset: true });
+const marketPrice = z.object({ asset_id: z.guid(), price_usd: decimalText, observed_at: timestamp });
+const historyRow = marketPrice.extend({ id: z.guid() });
+const latestRow = marketPrice.extend({ delayed_until: timestamp.nullable(), source: z.string() });
 
-function firstJoin<T>(value: T | T[] | null | undefined): T | null {
-  if (value == null) return null;
-  if (Array.isArray(value)) return value[0] ?? null;
-  return value;
+function readCompleteRows<Row>(data: unknown, schema: z.ZodType<Row>, identify: (row: Row) => string): Row[] {
+  const parsed = z.object({ count: z.int().nonnegative(), rows: z.array(schema) }).safeParse(data);
+  if (!parsed.success || parsed.data.rows.length !== parsed.data.count ||
+      new Set(parsed.data.rows.map(identify)).size !== parsed.data.count) {
+    throw new Error("No se pudo verificar la lectura completa del dashboard.");
+  }
+  return parsed.data.rows;
 }
 
 export const loadTradesAndAssets = async (
   portfolioId: string,
   supabase: SupabaseClient,
-  verifyCompleteness = false,
 ): Promise<{
   trades: DashboardTrade[];
   ledgerTrades: LedgerTrade[];
   assets: LedgerAsset[];
   brokers: BrokerMeta[];
   assetIds: string[];
-  ledgerTradesComplete?: boolean;
 }> => {
-  const assetColumns = `ticker, name, sector, country, exchange, currency${verifyCompleteness ? ", yahoo_symbol" : ""}`;
-  const columns = `id, asset_id, broker_id, trade_type, trade_date, quantity::text, price_usd::text, commission_usd::text, total_invested_usd, deleted_at, assets(${assetColumns}), brokers(code, name)`;
-  const rows: TradeRow[] = [];
-  let complete = false;
-  let expectedCount: number | null = null;
-  let lastId: string | undefined;
-  const pageSize = 500;
-  for (;;) {
-    const query = supabase.from("trades").select(columns, lastId ? undefined : { count: "exact" })
-      .eq("portfolio_id", portfolioId).is("deleted_at", null).order("id");
-    if (lastId) query.gt("id", lastId);
-    const { data, error, count } = await query.limit(pageSize);
-    if (error || !data) throw new Error(error?.message ?? "Missing trades response");
-    if (!lastId) expectedCount = count;
-    const page = data as unknown as TradeRow[];
-    if (page.length === 0) {
-      complete = expectedCount === rows.length;
-      break;
-    }
-    rows.push(...page);
-    if (rows.length >= (expectedCount ?? Infinity)) {
-      complete = rows.length === expectedCount;
-      break;
-    }
-    const cursor = page.at(-1)!.id;
-    if (!PRICE_CURSOR_ID.test(cursor) || cursor === lastId) throw new Error("Invalid trades cursor");
-    lastId = cursor;
-  }
+  const { data, error } = await supabase.rpc("read_dashboard_trades", { p_portfolio_id: portfolioId });
+  if (error) throw new Error(error.message);
+  const rows = readCompleteRows(data, tradeRow, (row) => row.id);
 
   const trades: DashboardTrade[] = rows.map((row) => ({
     asset_id: row.asset_id,
@@ -109,7 +89,7 @@ export const loadTradesAndAssets = async (
 
   for (const row of rows) {
     assetIds.add(row.asset_id);
-    const asset = firstJoin(row.assets);
+    const asset = row.assets;
     if (asset && !assetMap.has(row.asset_id)) {
       assetMap.set(row.asset_id, {
         id: row.asset_id,
@@ -119,10 +99,10 @@ export const loadTradesAndAssets = async (
         country: asset.country,
         exchange: asset.exchange ?? null,
         currency: asset.currency ?? null,
-        ...(verifyCompleteness ? { yahoo_symbol: asset.yahoo_symbol ?? null } : {}),
+        yahoo_symbol: asset.yahoo_symbol,
       });
     }
-    const broker = firstJoin(row.brokers);
+    const broker = row.brokers;
     if (broker && !brokerMap.has(row.broker_id)) {
       brokerMap.set(row.broker_id, {
         id: row.broker_id,
@@ -138,7 +118,6 @@ export const loadTradesAndAssets = async (
     assets: Array.from(assetMap.values()),
     brokers: Array.from(brokerMap.values()),
     assetIds: Array.from(assetIds),
-    ...(verifyCompleteness || !complete ? { ledgerTradesComplete: complete } : {}),
   };
 };
 
@@ -155,11 +134,14 @@ async function fetchLatestMarketPricesInner(
   assetIds: string[],
 ): Promise<CachedLedgerPrice[]> {
   const supabase = createServiceSupabaseClient();
-  const { data, error } = await supabase.rpc("get_latest_market_prices", {
+  const { data, error } = await supabase.rpc("read_dashboard_latest_prices", {
     p_asset_ids: assetIds,
-  }).select("asset_id, price_usd::text, observed_at, delayed_until, source");
+  });
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as CachedLedgerPrice[];
+  const rows = readCompleteRows(data, latestRow, (row) => row.asset_id);
+  const allowed = new Set(assetIds);
+  if (rows.some(({ asset_id }) => !allowed.has(asset_id))) throw new Error("Cotización fuera del conjunto solicitado.");
+  return rows;
 }
 
 function toSnapshotMarketPrices(rows: CachedLedgerPrice[]): MarketPriceRow[] {
@@ -196,27 +178,12 @@ async function fetchHistoricalPricesInner(
 ): Promise<HistoricalPriceRow[]> {
   if (assetIds.length === 0) return [];
   const supabase = createServiceSupabaseClient();
-  const prices: HistoricalPriceRow[] = [];
-  for (let start = 0; start < assetIds.length; start += MONTHLY_PRICE_ASSET_BATCH) {
-    const batch = assetIds.slice(start, start + MONTHLY_PRICE_ASSET_BATCH);
-    let cursor: HistoricalPriceDbRow | undefined;
-    for (;;) {
-      const query = supabase.from("eligible_market_prices").select("id, asset_id, price_usd::text, observed_at")
-        .in("asset_id", batch).in("source", HISTORY_SOURCES)
-        .gte("observed_at", from).lte("observed_at", to)
-        .order("observed_at").order("id");
-      if (cursor) query.or(priceCursorFilter(cursor, "gt"));
-      const { data, error } = await query.limit(MONTHLY_PRICE_PAGE_SIZE);
-      if (error || !data) throw new Error(error?.message ?? "Missing historical prices response");
-      const page = data as unknown as HistoricalPriceDbRow[];
-      if (page.length === 0) break;
-      for (const { asset_id, price_usd, observed_at } of page) {
-        prices.push({ asset_id, price_usd: Number(price_usd), observed_at });
-      }
-      cursor = nextPriceCursor(page, cursor);
-    }
-  }
-  return prices;
+  const { data, error } = await supabase.rpc("read_dashboard_price_history", { p_asset_ids: assetIds, p_from: from, p_to: to });
+  if (error) throw new Error(error.message);
+  const rows = readCompleteRows(data, historyRow, (row) => row.id);
+  const allowed = new Set(assetIds);
+  if (rows.some(({ asset_id }) => !allowed.has(asset_id))) throw new Error("Histórico fuera del conjunto solicitado.");
+  return rows.map(({ asset_id, price_usd, observed_at }) => ({ asset_id, price_usd: Number(price_usd), observed_at }));
 }
 
 async function fetchHistoricalPrices(
@@ -369,13 +336,8 @@ export const loadDashboardData = cache(
   async (
     portfolioId: string,
     supabase: SupabaseClient,
-    verifyCompleteness = false,
   ): Promise<DashboardDataWithLedger> => {
-    const { trades, ledgerTrades, assets, brokers, assetIds, ledgerTradesComplete } = await loadTradesAndAssets(
-      portfolioId,
-      supabase,
-      verifyCompleteness,
-    );
+    const { trades, ledgerTrades, assets, brokers, assetIds } = await loadTradesAndAssets(portfolioId, supabase);
     const firstTradeDate = trades.reduce<string | null>((acc, trade) => {
       if (!acc || trade.trade_date < acc) return trade.trade_date;
       return acc;
@@ -384,7 +346,8 @@ export const loadDashboardData = cache(
     const [ledgerPrices, historicalPrices] = await Promise.all([
       loadLatestMarketPrices(assetIds, supabase),
       firstTradeDate ? loadHistoricalPrices(assetIds,
-        new Date(Date.parse(firstTradeDate) - 7 * 86_400_000).toISOString(), `${today}T23:59:59.999999Z`, supabase) : [],
+        new Date(Date.parse(firstTradeDate) - 7 * 86_400_000).toISOString(),
+        new Date(Date.parse(today) + 86_400_000).toISOString(), supabase) : [],
     ]);
     return {
       trades,
@@ -395,7 +358,7 @@ export const loadDashboardData = cache(
       ledgerPrices,
       historicalPrices,
       portfolioId,
-      ledgerTradesComplete,
+      ledgerTradesComplete: true,
     };
   },
 );

@@ -155,6 +155,9 @@ type ChartHistoryResponse = {
 
 export function parseChartHistoryResponse(symbol: string, json: unknown): YahooHistoryResult {
   const result = (json as ChartHistoryResponse | null)?.chart?.result?.[0];
+  if (result?.meta?.symbol !== symbol) {
+    return { ok: false, error: { code: "PERMANENT", message: `Yahoo: no confirmó el símbolo histórico ${symbol}` } };
+  }
   const currency = result?.meta?.currency;
   if (currency !== "USD" && currency !== "COP") {
     return { ok: false, error: { code: "PERMANENT", message: `Yahoo: moneda histórica no compatible para ${symbol}` } };

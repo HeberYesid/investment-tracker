@@ -312,7 +312,7 @@ export function createYahooProvider(
         );
       }
       const history: FetchedHistory = {
-        symbol: meta.symbol ?? symbol,
+        symbol: meta.symbol,
         currency: meta.currency,
         points,
       };

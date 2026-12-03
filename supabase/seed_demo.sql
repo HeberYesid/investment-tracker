@@ -168,7 +168,7 @@ insert into public.market_prices (id, asset_id, price, currency, price_usd, sour
   ('50000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000006', 1850.00, 'COP', 0.451220, 'DEMO', now(), null)
 on conflict (id) do nothing;
 
--- 5. Historical prices (monthly EOM, source PRICE_HISTORY for evolution chart)
+-- 5. Histórico sintético de la demo (cierres mensuales).
 -- AAPL
 insert into public.market_prices (id, asset_id, price, currency, price_usd, source, observed_at, delayed_until) values
   ('60000000-0000-0000-0000-000000000101', 'a0000000-0000-0000-0000-000000000001', 184.40,  'USD', 184.40,  'PRICE_HISTORY', '2024-01-31', null),
@@ -300,5 +300,12 @@ insert into public.market_prices (id, asset_id, price, currency, price_usd, sour
   ('60000000-0000-0000-0000-000000000617', 'a0000000-0000-0000-0000-000000000006', 1950.00, 'COP', 0.450346,  'PRICE_HISTORY', '2025-05-31', null),
   ('60000000-0000-0000-0000-000000000618', 'a0000000-0000-0000-0000-000000000006', 1850.00, 'COP', 0.451220,  'PRICE_HISTORY', '2025-06-30', null)
 on conflict (id) do nothing;
+
+-- Estas filas son datos de la demo, con importes USD fijados en esta semilla.
+update public.market_prices
+set history_evidence = 'Semilla local de demostración: cierre USD'
+where source = 'PRICE_HISTORY' and currency = 'USD' and price_usd = price
+  and history_evidence is null
+  and id::text ~ '^60000000-0000-0000-0000-000000000[1-5](0[1-9]|1[0-8])$';
 
 commit;

@@ -144,7 +144,7 @@ Deno.test("el histórico general de Yahoo no adopta el plazo del trabajador mens
   globalThis.fetch = (_input, init) => {
     assert.equal(init && "signal" in init ? init.signal : undefined, undefined);
     return Promise.resolve(Response.json({ chart: { result: [{
-      meta: { currency: "USD" },
+      meta: { symbol: "^GSPC", currency: "USD" },
       timestamp: [Date.parse(`${opening}T14:30:00Z`) / 1000],
       indicators: { quote: [{ close: [123.45] }] },
     }] } }));

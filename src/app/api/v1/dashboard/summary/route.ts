@@ -34,8 +34,7 @@ export async function GET(request: NextRequest) {
       '</api/v1/dashboard/aggregate>; rel="alternate"',
     );
     return response;
-  } catch (err) {
-    if (err instanceof Error) return badRequest(err.message);
+  } catch {
     return serverError();
   }
 }

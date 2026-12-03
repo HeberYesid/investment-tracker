@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { getMonthlyPriceWindow, prepareMonthlyPortfolioSummary, valueMonthlyPortfolioSummary } from "@/lib/calculations/monthly-portfolio-summary";
 import type { LedgerTrade } from "@/lib/calculations/position-ledger";
-import { countTradesThroughCutoff, loadDashboardData, loadMonthlyClosingPrices, loadTradesAndAssets } from "@/lib/dashboard/loader";
+import { countTradesThroughCutoff, loadDashboardData, loadMonthlyClosingPrices } from "@/lib/dashboard/loader";
 
-const { serviceFrom, serviceRpc } = vi.hoisted(() => ({ serviceFrom: vi.fn(), serviceRpc: vi.fn() }));
-vi.mock("@/lib/supabase/server", () => ({ createServiceSupabaseClient: () => ({ from: serviceFrom, rpc: serviceRpc }) }));
+const serviceRpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({ createServiceSupabaseClient: () => ({ rpc: serviceRpc }) }));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 const assetA = "30000000-0000-4000-8000-000000000001";
@@ -75,30 +75,23 @@ describe("lecturas del resumen mensual", () => {
     const buy = (id: number, asset_id: string, trade_date: string) => ({
       id: `50000000-0000-4000-8000-${String(id).padStart(12, "0")}`, asset_id, trade_date,
       broker_id: broker, trade_type: "BUY", quantity: "1", price_usd: "10", commission_usd: "0", deleted_at: null,
-      assets: { ticker: `A${id}`, name: null, sector: null, country: null, currency: "USD" },
-    }) satisfies LedgerTrade & { assets: unknown };
+      total_invested_usd: "10", brokers: null,
+      assets: { ticker: `A${id}`, name: null, sector: null, country: null, currency: "USD", exchange: "NASDAQ", yahoo_symbol: null },
+    }) satisfies LedgerTrade & { assets: unknown; brokers: null; total_invested_usd: string };
     const oldRows = Array.from({ length: 1_000 }, (_, id) => quote(id, assetA, new Date(Date.UTC(2020, 0, 1 + id)).toISOString(), "10"));
     const recent = [quote(1_001, assetA, "2024-12-31T12:00:00Z", "100.00000001"),
       quote(1_002, assetA, "2025-01-31T12:00:00Z", "110"), quote(1_003, assetB, "2025-01-31T12:00:00Z", "20")];
-    const { client, from, queries } = priceClient([...oldRows, ...recent]);
-    const historic = { select: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
-      gte: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValueOnce({ data: oldRows.slice(0, 500), error: null })
-        .mockResolvedValueOnce({ data: oldRows.slice(500), error: null })
-        .mockResolvedValueOnce({ data: recent, error: null }).mockResolvedValueOnce({ data: [], error: null }),
-    };
-    serviceFrom.mockReturnValue(historic);
-    serviceRpc.mockReturnValue({ select: async () => ({ data: [], error: null }) });
-    const tradeQuery = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({
-        data: [buy(1, assetA, "2020-01-01"), buy(2, assetB, "2025-01-15")], error: null, count: 2,
-      }) };
-    from.mockImplementationOnce(() => tradeQuery as unknown as ReturnType<typeof from>);
+    const prices = [...oldRows, ...recent];
+    const { client, queries } = priceClient(prices);
+    serviceRpc.mockImplementation(async (name: string) => ({ error: null,
+      data: name === "read_dashboard_price_history" ? { count: prices.length, rows: prices } : { count: 0, rows: [] } }));
+    const rows = [buy(1, assetA, "2020-01-01"), buy(2, assetB, "2025-01-15")];
+    const user = { ...client, rpc: async () => ({ data: { count: rows.length, rows }, error: null }) } as unknown as SupabaseClient;
 
-    const data = await loadDashboardData("active", client);
+    const data = await loadDashboardData("active", user);
     expect(data.historicalPrices).toHaveLength(1_003);
     expect(data.historicalPrices.at(-1)?.observed_at).toBe("2025-01-31T12:00:00Z");
-    expect(historic.order).toHaveBeenCalledWith("observed_at");
+    expect(serviceRpc).toHaveBeenCalledWith("read_dashboard_price_history", expect.objectContaining({ p_asset_ids: [assetA, assetB] }));
     const input = prepareMonthlyPortfolioSummary(data.ledgerTrades, data.assets, data.brokers, period, true)!;
     const load = (cutoff: typeof input.opening, date: string) => loadMonthlyClosingPrices(client, {
       assetIds: cutoff.positions?.map(({ assetId }) => assetId) ?? [], ...getMonthlyPriceWindow(date),
@@ -162,11 +155,7 @@ describe("lecturas del resumen mensual", () => {
     expect(queries[0].or).not.toHaveBeenCalled();
   });
 
-  it("verifica la completitud sin inferirla del tamaño de página", async () => {
-    const rows = Array.from({ length: 1_000 }, (_, id) => ({
-      id: `50000000-0000-4000-8000-${String(id).padStart(12, "0")}`, asset_id: assetA, broker_id: broker, trade_type: "BUY", trade_date: "2025-02-01",
-      quantity: "1", price_usd: "10", commission_usd: "0", deleted_at: null,
-    }));
+  it("cuenta las operaciones vigentes hasta el corte solicitado", async () => {
     const result = vi.fn();
     const builder = {
       select: vi.fn(() => builder), eq: vi.fn(() => builder), is: vi.fn(() => builder), lte: vi.fn(() => builder),
@@ -175,18 +164,6 @@ describe("lecturas del resumen mensual", () => {
     };
     const from = vi.fn(() => builder);
     const client = { from } as unknown as SupabaseClient;
-    for (const [count, complete] of [[1_000, true], [1_001, false], [null, false]] as const) {
-      result.mockReset().mockReturnValueOnce({ data: rows.slice(0, 500), error: null, count })
-        .mockReturnValueOnce({ data: rows.slice(500), error: null, count: null }).mockReturnValue({ data: [], error: null, count: null });
-      const loaded = await loadTradesAndAssets("active", client, true);
-      expect(loaded.ledgerTrades).toHaveLength(1_000);
-      expect(loaded.ledgerTradesComplete).toBe(complete);
-    }
-    expect(from).toHaveBeenCalledTimes(8);
-    expect(builder.select.mock.calls.filter((args: unknown[]) => args[1] !== undefined)).toHaveLength(3);
-    expect(builder.gt).toHaveBeenCalledWith("id", rows[499].id);
-    expect(builder.lte).not.toHaveBeenCalled();
-
     for (const count of [0, 2, null]) {
       result.mockReturnValue({ data: null, error: null, count });
       expect(await countTradesThroughCutoff("active", client, period.endDate)).toBe(count);

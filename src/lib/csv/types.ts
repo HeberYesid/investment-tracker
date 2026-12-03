@@ -5,6 +5,7 @@ export type ParsedCsvTrade = {
   trade_type: "BUY" | "SELL" | "DIVIDEND" | "FEE" | "TRANSFER_IN" | "TRANSFER_OUT";
   ticker: string;
   source_symbol?: string;
+  etoro_event_id?: string;
   quantity: number;
   price_original: number;
   currency_original: "USD" | "COP";
@@ -15,7 +16,7 @@ export type ParsedCsvTrade = {
 export type RawCsvRow = Record<string, string>;
 
 export type CsvParseIssue = {
-  issue: "XTB_FEE_SYMBOL" | "XTB_FEE_AMOUNT" | "XTB_FEE_DATE";
+  issue: "XTB_FEE_SYMBOL" | "XTB_FEE_AMOUNT" | "XTB_FEE_DATE" | "ETORO_ACTIVITY" | "ETORO_CLOSE";
   raw: RawCsvRow;
 };
 

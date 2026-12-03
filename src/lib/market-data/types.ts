@@ -28,7 +28,7 @@ export type FetchedHistoryPoint = {
 };
 
 export type FetchedHistory = {
-  symbol: string;
+  symbol?: string;
   currency?: string;
   points: FetchedHistoryPoint[];
 };

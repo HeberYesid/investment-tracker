@@ -22,9 +22,9 @@ export function notFound(message: string, details?: unknown) {
   );
 }
 
-export function conflict(message: string) {
+export function conflict(message: string, code = "CONFLICT") {
   return NextResponse.json<ErrorResponse>(
-    { error: { code: "CONFLICT", message } },
+    { error: { code, message } },
     { status: 409 },
   );
 }

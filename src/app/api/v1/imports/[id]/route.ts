@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUserWithPortfolio } from "@/lib/api/auth";
-import { badRequest, notFound, serverError } from "@/lib/api/errors";
+import { badRequest, conflict, notFound, serverError } from "@/lib/api/errors";
+import { CsvImportIntegrityError, readCsvImportRows } from "@/lib/csv/import-rows";
+import { getImportLabels } from "@/lib/i18n/imports";
+import { AssetId } from "@/lib/validations/asset-catalog";
 
 export async function GET(
   _request: NextRequest,
@@ -12,41 +15,21 @@ export async function GET(
 
   try {
     const { id } = await params;
-
-    const { data: importRecord, error } = await supabase
-      .from("csv_imports")
-      .select("*, brokers(name, code)")
-      .eq("id", id)
-      .eq("portfolio_id", portfolio.portfolioId)
-      .single();
-
-    if (error || !importRecord) {
+    const importId = AssetId.safeParse(id);
+    if (!importId.success) return notFound("Importación no encontrada.");
+    const snapshot = await readCsvImportRows(supabase, portfolio.portfolioId, importId.data);
+    if (!snapshot) {
       return notFound("Importación no encontrada.");
     }
 
-    const { data: rows, error: rowsError } = await supabase
-      .from("csv_import_rows")
-      .select("*, csv_imports!inner(id)")
-      .eq("import_id", id)
-      .eq("csv_imports.portfolio_id", portfolio.portfolioId)
-      .order("row_number", { ascending: true });
-
-    if (rowsError) {
-      return serverError(`Error al leer las filas: ${rowsError.message}`);
-    }
-
     return NextResponse.json({
-      import: importRecord,
-      rows: (rows ?? []).map((row) => ({
-        id: row.id,
-        row_number: row.row_number,
-        raw_data_json: row.raw_data_json,
-        parsed_data_json: row.parsed_data_json,
-        validation_status: row.validation_status,
-        validation_error: row.validation_error,
+      import: snapshot.import,
+      rows: snapshot.rows.map(({ id, row_number, raw_data_json, parsed_data_json, validation_status, validation_error }) => ({
+        id, row_number, raw_data_json, parsed_data_json, validation_status, validation_error,
       })),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof CsvImportIntegrityError) return conflict(getImportLabels().inconsistentImport, "CSV_IMPORT_INTEGRITY");
     return serverError();
   }
 }

@@ -324,7 +324,7 @@ describe("loadDashboardAggregate", () => {
     expect((await loadDashboardAggregate(PORTFOLIO_ID, supabase, "full", monthly)).monthlySummary).toMatchObject({
       kind: "summary", summary: { openingValueUsd: "1100000", closingValueUsd: "1100000", activity: { BUY: 0 } },
     });
-    expect(loadDashboardDataMock).toHaveBeenLastCalledWith(PORTFOLIO_ID, supabase, true);
+    expect(loadDashboardDataMock).toHaveBeenLastCalledWith(PORTFOLIO_ID, supabase);
     expect(countTradesThroughCutoffMock).not.toHaveBeenCalled();
 
     const incomplete = { kind: "summary", summary: {

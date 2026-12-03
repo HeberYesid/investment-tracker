@@ -78,3 +78,7 @@
 <!-- SESIÓN: 2026-12-03 | Feature: email-password-signup | Agente: opencode | Resultado: done -->
 
 - Incorporado el registro con correo y contraseña en la PR #7. La confirmación respeta la política de Auth y un registro repetido mantiene la contraseña y el verificador anterior. Revisión independiente, `node init-full.mjs`, build y Chromium 10/10 con Supabase y Mailpit efímeros aprobados. [Evidencia y trazabilidad](impl_email-password-signup.md#evidencia-local).
+
+<!-- SESIÓN: 2026-12-03 | Feature: audit-portfolio-data-integrity | Agente: opencode | Resultado: done -->
+
+- Cerrada la feature 25 con 6/6 tareas sobre `main` en `a6c885f8`: confirmación CSV transaccional, lecturas completas, histórico acreditado y conciliación de eToro. La revisión independiente aprobó `5844748` con `node init-full.mjs`, tipos, build y 19 E2E. Se comprobaron las 20 migraciones, la concurrencia y la recuperación en PostgreSQL/PostgREST local. El XLSX real de eToro queda aplazado por acuerdo con el usuario. [Evidencia y reversión](impl_audit-portfolio-data-integrity.md#revisión-de-la-adaptación).

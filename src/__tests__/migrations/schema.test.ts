@@ -52,7 +52,7 @@ const publicTables = [
   "audit_events",
 ];
 
-async function applyMigrations(db: PGlite) {
+async function applyMigrations(db: PGlite, beforeProvenance?: () => Promise<unknown>) {
   await db.exec(`
     create schema if not exists auth;
     create schema if not exists extensions;
@@ -168,6 +168,10 @@ async function applyMigrations(db: PGlite) {
   await db.exec(readFileSync(path.join(migrationsDir, "0017_verified_price_history.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0018_monthly_cop_prices.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0019_authorize_price_history_dispatch.sql"), "utf8"));
+  for (const migration of ["0020_atomic_csv_imports.sql", "0021_complete_dashboard_reads.sql", "0022_price_history_provenance.sql"]) {
+    if (migration.startsWith("0022")) await beforeProvenance?.();
+    await db.exec(readFileSync(path.join(migrationsDir, migration), "utf8"));
+  }
 }
 
 const itWithDb = it
@@ -331,6 +335,39 @@ describe("foundation migration", () => {
 });
 
 describe("sincronización de cierres verificados", () => {
+  it("actualiza desde 0017 sin servir ni perder un cierre COP convertido con FX de otro día", { timeout: 30_000 }, async ({ onTestFinished }) => {
+    const db = new PGlite();
+    onTestFinished(() => db.close());
+    const asset = "a1000000-0000-0000-0000-000000000003";
+    const timestamp = "2025-01-20T15:00:00Z";
+    const write = `select public.insert_verified_price_history('${asset}', 'COPLEGACY.CL',
+      '[{"observedAt":"${timestamp}","price":40000,"currency":"COP"}]') as result`;
+    const latest = `select price_usd::int as usd from public.get_latest_market_prices(array['${asset}']::uuid[])`;
+    await applyMigrations(db, async () => {
+      await db.exec(`insert into public.assets (id, ticker, yahoo_symbol, currency, asset_type)
+        values ('${asset}', 'COPLEGACY', 'COPLEGACY.CL', 'COP', 'STOCK');
+        insert into public.fx_rates (from_currency, to_currency, rate, source, observed_at)
+        values ('COP','USD',0.0003,'TEST','2025-01-19T08:00:00Z');`);
+      await db.query(write);
+      expect((await db.query(latest)).rows).toEqual([{ usd: 12 }]);
+    });
+
+    expect((await db.query(latest)).rows).toEqual([]);
+    await db.exec(`insert into public.fx_rates (from_currency, to_currency, rate, source, observed_at)
+      values ('COP','USD',0.00025,'TEST','2025-01-20T08:00:00Z');`);
+    await db.query(`select public.save_verified_price_history('${asset}', 'PRICE_HISTORY', 'COP', 'COPLEGACY.CL',
+      '[{"observedAt":"${timestamp}","price":40000}]')`);
+    const history = `select public.read_dashboard_price_history(array['${asset}']::uuid[], '2025-01-20', '2025-01-21')->'rows' as rows`;
+    expect((await db.query(history)).rows).toMatchObject([{ rows: [{ price_usd: "10.00000000" }] }]);
+    expect((await db.query(write)).rows).toEqual([{ result: { inserted: 1, rejected: 0 } }]);
+    expect((await db.query(write)).rows).toEqual([{ result: { inserted: 0, rejected: 0 } }]);
+    expect((await db.query(history)).rows).toMatchObject([{ rows: [{ price_usd: "10.00000000" }] }]);
+    expect((await db.query(latest)).rows).toEqual([{ usd: 10 }]);
+    expect((await db.query(`select price_usd::int as usd, history_fx_rate_id is not null as has_fx
+      from public.market_prices where asset_id = '${asset}' and source = 'PRICE_HISTORY_VERIFIED' order by has_fx`)).rows)
+      .toEqual([{ usd: 12, has_fx: false }, { usd: 10, has_fx: true }]);
+  });
+
   itWithDb("una vela provisional no ocupa el día reservado para el cierre definitivo", { timeout: 30_000 }, async ({ isolatedDb: db }) => {
     const { rows: [asset] } = await db.query<{ id: string }>(`
       insert into public.assets (ticker, yahoo_symbol, currency, asset_type)
@@ -366,7 +403,7 @@ describe("sincronización de cierres verificados", () => {
       }
       expect((await db.query(`select price_usd::int from public.eligible_market_prices
         where asset_id::text like 'a100%' order by price_usd`)).rows).toEqual([
-        { price_usd: 10 }, { price_usd: 11 }, { price_usd: 12 },
+        { price_usd: 10 }, { price_usd: 12 },
       ]);
       expect((await db.query(`select price_usd::int from public.get_latest_market_prices(array[
         'a1000000-0000-0000-0000-000000000001'::uuid, 'a1000000-0000-0000-0000-000000000002'::uuid])
@@ -383,6 +420,7 @@ describe("sincronización de cierres verificados", () => {
       values ($1, 40000, 'USD', 40000, 'PRICE_HISTORY', '2025-01-20 15:00Z')`, [asset.id]);
     await db.exec(`insert into public.fx_rates (from_currency, to_currency, rate, source, observed_at) values
       ('COP', 'USD', 0.00025, 'TEST', '2025-01-13 18:00Z'),
+      ('USD', 'COP', 4000, 'TEST', '2025-01-20 08:00Z'),
       ('COP', 'USD', 0.0003, 'TEST', '2025-01-20 16:00Z')`);
     const points = JSON.stringify([
       { observedAt: "2024-12-31T15:00:00Z", price: 40_000, currency: "COP" },

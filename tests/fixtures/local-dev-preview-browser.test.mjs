@@ -239,7 +239,7 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     assert.deepEqual([...observed], [origin]);
     assert.ok([...browserOrigins].every((dest) => dest === origin || dest === origin.replace(/^http/, "ws")));
     assert.ok(browserOrigins.has(origin.replace(/^http/, "ws")), "HMR y canal de datos de Next usan exclusivamente su WebSocket local");
-    for (const call of ["GET /auth/v1/user", "POST /rest/v1/rpc/get_latest_market_prices", "GET /rest/v1/market_prices", "POST /rest/v1/rpc/list_portfolio_members"]) {
+    for (const call of ["GET /auth/v1/user", "POST /rest/v1/rpc/read_dashboard_latest_prices", "GET /rest/v1/market_prices", "POST /rest/v1/rpc/list_portfolio_members"]) {
       assert.ok(backend.requests.has(call), call);
     }
   } catch (error) {

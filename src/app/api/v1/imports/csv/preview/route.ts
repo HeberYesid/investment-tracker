@@ -4,8 +4,8 @@ import { requireApiUserWithPortfolio } from "@/lib/api/auth";
 import { getCsvParser } from "@/lib/csv/registry";
 import { validateParsedRows } from "@/lib/csv/validation";
 import type { BrokerCode } from "@/lib/reference/brokers";
-import type { CsvImportStatus } from "@/lib/csv/types";
-import { badRequest, serverError } from "@/lib/api/errors";
+import { CsvImportHeader } from "@/lib/csv/import-rows";
+import { badRequest, forbidden, serverError } from "@/lib/api/errors";
 import { errors } from "@/lib/i18n/errors";
 
 const validBrokers: BrokerCode[] = [
@@ -117,29 +117,8 @@ export async function POST(request: NextRequest) {
       return badRequest("Bróker no encontrado.");
     }
 
-    const { data: importRecord, error: importError } = await supabase
-      .from("csv_imports")
-      .insert({
-        portfolio_id: portfolio.portfolioId,
-        broker_id: broker.id,
-        file_name: file.name,
-        status: "PREVIEWED" as CsvImportStatus,
-        total_rows: parsedTrades.length,
-        valid_rows: validCount,
-        invalid_rows: invalidCount,
-      })
-      .select()
-      .single();
-
-    if (importError || !importRecord) {
-      return serverError(
-        `Error al guardar la importación: ${importError?.message ?? errors.unknown}`,
-      );
-    }
-
     const rowInserts = validations.map((v) => ({
       id: randomUUID(),
-      import_id: importRecord.id,
       row_number: v.rowNumber,
       raw_data_json: v.raw,
       parsed_data_json: v.parsed,
@@ -147,19 +126,24 @@ export async function POST(request: NextRequest) {
       validation_error: v.error,
     }));
 
-    const { error: rowsError } = await supabase
-      .from("csv_import_rows")
-      .insert(rowInserts);
-
-    if (rowsError) {
-      return serverError(
-        `Error al guardar las filas: ${rowsError.message}`,
-      );
+    const { data, error } = await supabase.rpc("save_csv_import_preview", {
+      p_portfolio_id: portfolio.portfolioId,
+      p_broker_id: broker.id,
+      p_file_name: file.name,
+      p_rows: rowInserts,
+    });
+    if (error?.code === "42501") return forbidden();
+    const saved = CsvImportHeader.safeParse(data);
+    if (error || !saved.success || saved.data.status !== "PREVIEWED"
+        || saved.data.portfolio_id !== portfolio.portfolioId || saved.data.broker_id !== broker.id
+        || saved.data.total_rows !== rowInserts.length || saved.data.valid_rows !== validCount
+        || saved.data.invalid_rows !== invalidCount) {
+      return serverError();
     }
 
     return NextResponse.json(
       {
-        import: importRecord,
+        import: saved.data,
         rows: validations.map((v, index) => ({
           id: rowInserts[index].id,
           row_number: v.rowNumber,
