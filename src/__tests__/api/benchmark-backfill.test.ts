@@ -21,14 +21,22 @@ vi.mock("@/lib/supabase/server", () => ({
 beforeEach(() => vi.resetAllMocks());
 
 it.each(["COP", "EUR", null])("rechaza el histórico administrativo con moneda %s sin escribir precios", async (currency) => {
-  fetchHistory.mockResolvedValue({ currency, points: [{ date: "2025-01-02T21:00:00Z", value: 5_868 }] });
+  fetchHistory.mockResolvedValue({ symbol: "^GSPC", currency, points: [{ date: "2025-01-02T21:00:00Z", value: 5_868 }] });
+  const response = await POST(new NextRequest("http://localhost/api/v1/admin/sync/benchmark-backfill", { method: "POST" }));
+  expect(response.status).toBe(500);
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it.each([undefined, "SPY"])("rechaza un histórico administrativo USD si el símbolo no se confirma (%s)", async (symbol) => {
+  fetchHistory.mockResolvedValue({ symbol, currency: "USD", points: [{ date: "2025-01-02T21:00:00Z", value: 5_868 }] });
+  rpc.mockResolvedValue({ data: { inserted: 1, skipped: 0 }, error: null });
   const response = await POST(new NextRequest("http://localhost/api/v1/admin/sync/benchmark-backfill", { method: "POST" }));
   expect(response.status).toBe(500);
   expect(rpc).not.toHaveBeenCalled();
 });
 
 it("guarda una cotización del benchmark con USD explícito", async () => {
-  fetchHistory.mockResolvedValue({ currency: "USD", points: [{ date: "2025-01-02T21:00:00Z", value: 5_868 }] });
+  fetchHistory.mockResolvedValue({ symbol: "^GSPC", currency: "USD", points: [{ date: "2025-01-02T21:00:00Z", value: 5_868 }] });
   rpc.mockResolvedValue({ data: { inserted: 1, skipped: 0 }, error: null });
   const response = await POST(new NextRequest("http://localhost/api/v1/admin/sync/benchmark-backfill", { method: "POST" }));
   expect(response.status).toBe(200);

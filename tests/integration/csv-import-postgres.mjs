@@ -464,12 +464,14 @@ try {
   const dailyManifest = `create temporary table history_manifest (id uuid, asset_id uuid, symbol text, observed_at timestamptz,
     currency text, price numeric, fx_id uuid, evidence text);
     insert into history_manifest values ('${dailyLegacyId}','${dailyLegacyAsset}','COPLEGACY.CL',
-      '2025-02-20T20:00:00Z','COP',40000,'${dailyFx}','fixture Yahoo COP');\n`;
+      '2025-02-20T20:00:00Z','COP',40000.000019999,'${dailyFx}','fixture Yahoo COP');\n`;
   const recoverDailyLegacy = (apply) => docker([...sqlArgs, "-v", `apply=${apply}`], { input: dailyManifest + recovery });
   assert.match(recoverDailyLegacy(false), /reemplazable/);
   assertEqual(dailyHistory, 0);
   assert.match(recoverDailyLegacy(true), /reemplazable/);
   assert.match(recoverDailyLegacy(true), /verificado/);
+  assertEqual(`select price::text || '/' || price_usd::text from public.market_prices
+    where asset_id = '${dailyLegacyAsset}' and history_fx_rate_id = '${dailyFx}';`, "40000.00002000/10.00000000");
   assertEqual(dailyHistory, 1);
   const writeDaily = `set role service_role; select public.insert_verified_price_history(
     '${dailyLegacyAsset}','COPLEGACY.CL',${jsonLiteral(dailyLegacyPoints)});`;

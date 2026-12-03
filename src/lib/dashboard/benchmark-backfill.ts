@@ -42,6 +42,9 @@ export async function backfillBenchmarkHistory(
   if (history.currency !== "USD") {
     return { inserted: 0, skipped: history.points.length, message: "El histórico del S&P 500 debe cotizar en USD" };
   }
+  if (history.symbol !== yahooSymbol) {
+    return { inserted: 0, skipped: history.points.length, message: "Yahoo no confirmó el símbolo histórico del S&P 500" };
+  }
 
   const { data, error } = await supabase.rpc("save_verified_price_history", {
     p_asset_id: assetId, p_source: "BENCHMARK_HISTORY", p_currency: history.currency, p_symbol: yahooSymbol,

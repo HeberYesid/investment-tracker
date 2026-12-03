@@ -8,6 +8,10 @@ El histórico de Yahoo para el benchmark DEBE (MUST) persistir solo puntos con m
 - **WHEN** Yahoo devuelve un punto de benchmark en USD explícito, en COP, en otra moneda o sin moneda
 - **THEN** ambos consumidores conservan el punto USD sin conversión y señalan los demás casos sin persistir el punto afectado.
 
+#### Scenario: Benchmark con identidad no confirmada
+- **WHEN** Yahoo devuelve una serie en USD sin el símbolo solicitado o con otro símbolo
+- **THEN** ninguno de los dos consumidores escribe esa serie como histórico del benchmark.
+
 ### Requirement: Unverified legacy historical prices are excluded
 
 Las cotizaciones históricas legadas sin evidencia suficiente de moneda y procedencia DEBEN (MUST) quedar fuera de las lecturas de valoración. La recuperación local preserva las filas originales y solo rehabilita o reemplaza puntos respaldados por evidencia específica.

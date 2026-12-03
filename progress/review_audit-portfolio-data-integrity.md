@@ -75,3 +75,42 @@ La regla de cierre de `docs/verification.md:62–65` pide un test concreto en `t
 ## Veredicto
 
 **RECHAZADO — la feature sigue en `in_progress`.** Corregir la elegibilidad y recuperación del legado COP, la acreditación del símbolo y los dos casos de eToro antes de solicitar la verificación de cierre. La revisión fue estática y defensiva, sin reproducción de vulnerabilidades, datos reales ni red. La validación con un XLSX real de eToro queda aplazada por decisión expresa; los hallazgos se deducen del contrato sintético admitido y del código versionado.
+
+## Segunda ronda: `b3094d3..3d81c31`
+
+- **Fecha:** 2026-12-03T12:25:10-05:00.
+- **Resultado:** RECHAZADO para el delta de código; no se aprueba el cierre.
+- **Versión inspeccionada:** `3d81c31adda5951e064cdd54c950652c6fea589d`, árbol `c790171870b8523ca08fa792965232699ce548e4`, hijo de `b3094d3` sobre `5c8976e`. Se confirmó el mismo worktree y un estado limpio al iniciar la ronda. La futura integración sobre `a6c885f8` y la renumeración a 25 quedan fuera de este veredicto.
+
+### Correcciones comprobadas por inspección
+
+- **COP legado y unicidad diaria (primer hallazgo):** [`0022:24–45,74–81`](../supabase/migrations/0022_price_history_provenance.sql#L24-L45) crea el índice parcial antes de retirar el anterior y usa el mismo predicado en el `ON CONFLICT`. El COP sin evidencia de FX no reserva el día, no se devuelve y no oculta otro cierre verificado del mismo día. Se conserva el USD verificado por `0017`; el histórico general sigue separado del mensual COP con TRM. El [caso de actualización real](../tests/integration/csv-import-postgres.mjs#L451-L485) comprueba la cuarentena, la recuperación por manifiesto, el reintento, la concurrencia de los escritores y la preservación de los dos originales.
+- **Identidad de Yahoo (tercer hallazgo, escritor general):** [`_shared/yahoo.ts:156–167`](../supabase/functions/_shared/yahoo.ts#L156-L167) descarta la respuesta si `meta.symbol` no coincide o falta. Cubre el escritor diario y el fallback Edge del benchmark. El lector anual de `/avanzado` conserva sus propias fuentes.
+- **eToro (segundo y cuarto hallazgos):** [`etoro.ts:121–131,160–162,177–219`](../src/lib/csv/parsers/etoro.ts#L150-L219) retiene aperturas de `Actividad` hasta conciliar las unidades del remanente y señala el par ambiguo sin registrar venta. Las regresiones incluyen vínculo inválido, unidades contradictorias y dos cierres que no pueden distinguirse; también confirman que un remanente acreditado no se duplica.
+
+### Hallazgos de la segunda ronda
+
+1. **Alta · Procedencia del benchmark (R16–R17, misma garantía del hallazgo 3).** El filtro nuevo solo protege el parser Edge. En la otra vía del mismo histórico, [`src/lib/market-data/yahoo.ts:283–319`](../src/lib/market-data/yahoo.ts#L283-L319) devuelve el `meta.symbol` de Yahoo, o el solicitado si falta. [`src/lib/dashboard/benchmark-backfill.ts:34–49`](../src/lib/dashboard/benchmark-backfill.ts#L34-L49) solo comprueba la moneda y envía a la RPC el símbolo solicitado. Si el proveedor devuelve una serie USD de un símbolo distinto, la ruta administrativa la guarda como evidencia del S&P 500; [`0022:137–146`](../supabase/migrations/0022_price_history_provenance.sql#L137-L146) y [`snapshot.ts:181–192`](../src/lib/dashboard/snapshot.ts#L181-L192) hacen utilizable ese histórico y el backfill posterior puede dar ese día por cubierto. El flujo venía de `b3094d3` y la corrección de esta ronda no lo alcanza. **Corrección mínima:** exigir coincidencia del símbolo explícito en el flujo histórico administrativo, sin sustituirlo por el solicitado si falta, y probar tanto ausencia como discrepancia con USD explícito. Esto afecta a la gráfica del dashboard, no a la comparación anual de `/avanzado`.
+2. **Media · R17 — El manifiesto puede dejar de reconocer un reemplazo creado por él mismo.** [`recover-local-price-history.sql:23–30,51–54`](../scripts/recover-local-price-history.sql#L23-L32) acepta el precio acreditado con más de ocho decimales y, al escribir, `market_prices.price` lo redondea a `numeric(20,8)` ([`0001_foundation.sql:94–99`](../supabase/migrations/0001_foundation.sql#L94-L99)). Si el cierre de un manifiesto COP diario tiene una novena cifra decimal no nula y FX aplicable, la primera ejecución lo clasifica como `reemplazable` y lo guarda; repetir el mismo manifiesto compara el valor redondeado guardado con el valor original y lo clasifica como `dudoso`. No duplica filas, pero la clasificación no conserva su justificación al repetir y confunde el valor redondeado con un conflicto real. La prueba de actualización usa un precio entero. **Corrección mínima:** comparar en el diagnóstico el precio y la conversión con la precisión que se persiste, tras verificar que ambos caben en esa escala. Añadir una regresión de reemplazo COP diario con más de ocho decimales que pase de `reemplazable` a `verificado` y conserve el original.
+
+### Trazabilidad R14–R22
+
+| Requisito | Prueba en `tests/` contrastada con el delta |
+| --- | --- |
+| R14 | [`csv-import-postgres.mjs:401–421,455–484`](../tests/integration/csv-import-postgres.mjs#L401-L421), normalización COP/FX y reemplazo diario; [`asset-catalog-quote-workers.test.ts:128–139`](../tests/asset-catalog-quote-workers.test.ts#L128-L139), respuesta de otro activo. |
+| R15 | [`csv-import-postgres.mjs:411–421`](../tests/integration/csv-import-postgres.mjs#L411-L421), tasa ausente y posterior; `src/__tests__/market-data/yahoo-history.test.ts`, moneda o símbolo ausentes/incompatibles. |
+| R16 | [`asset-catalog-quote-workers.test.ts:152–170`](../tests/asset-catalog-quote-workers.test.ts#L152-L170), USD/COP/EUR/sin moneda en fallback. [`benchmark-backfill.test.ts:23–40`](../src/__tests__/api/benchmark-backfill.test.ts#L23-L40) cubre la moneda administrativa; falta identidad explícita en esa vía. |
+| R17 | [`csv-import-postgres.mjs:423–484`](../tests/integration/csv-import-postgres.mjs#L423-L484), legado, manifiesto, discrepancias, concurrencia y repetición con precio entero. Falta la repetición con redondeo. |
+| R18 | [`csv-import-postgres.mjs:436–439,455–484`](../tests/integration/csv-import-postgres.mjs#L455-L484), últimas cotizaciones e histórico usan USD comprobado; [`monthly-summary-loader.test.ts:118–135`](../tests/unit/dashboard/monthly-summary-loader.test.ts#L118-L135) y [E2E mensual COP](../tests/e2e/monthly-portfolio-summary.spec.ts#L245-L315), reglas mensuales separadas. |
+| R19 | [`parsers-real.test.ts:93–102,158–164`](../tests/unit/csv/parsers-real.test.ts#L93-L102), una compra y una venta, saldo cero y fecha intradía preservada. |
+| R20 | [`parsers-real.test.ts:104–116,175–186`](../tests/unit/csv/parsers-real.test.ts#L104-L116), remanente 6 → 0 e IDs distintos. |
+| R21 | [`parsers-real.test.ts:119–155,189–227`](../tests/unit/csv/parsers-real.test.ts#L189-L227), continuidad, moneda e identidad insuficientes como incidencias. |
+| R22 | [`parsers-real.test.ts:23–37,119–137,230–255`](../tests/unit/csv/parsers-real.test.ts#L119-L137), comisión una vez, apertura independiente preservada y dividendos. |
+
+### Evidencia y cierre
+
+- **C1/C4:** `init-quick.mjs` ya pasó en esta sesión; `git diff --check 5c8976e 3d81c31` no reportó incidencias. No se inició `node init-full.mjs`: el cierre se hará sobre la futura integración. No se repitió `pnpm test:run`.
+- **C2/C3:** `0017`–`0019`, la serie mensual COP y la comparación anual no se modifican en el delta. C3 queda pendiente por los hallazgos arriba. **C5:** esta ronda solo añade al informe. **C6:** se verificó el mapa de pruebas anterior; la cobertura nueva del legado y de eToro está en `tests/` y quedan las brechas señaladas.
+- **Evidencia del implementador, no repetida en esta ronda:** siete regresiones rojas y luego 117/117 dirigidas, actualización y concurrencia en PostgreSQL/PostgREST local, `deno check`, tres pruebas Deno, lint sin errores y OpenSpec válido. Los E2E de esta versión estaban en otro proceso y su resultado no forma parte de esta ronda. El XLSX real de eToro sigue aplazado.
+
+**Veredicto sobre `3d81c31`: RECHAZADO.** La revisión de código de este delta terminó. Los hallazgos quedan registrados antes del cambio de base; corresponde repetir la verificación de cierre sobre la futura versión corregida e integrada.

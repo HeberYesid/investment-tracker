@@ -127,6 +127,14 @@ describe("createYahooProvider.fetchQuotes", () => {
 });
 
 describe("createYahooProvider.fetchHistory", () => {
+  it.each([undefined, "OTHER"])("conserva la identidad devuelta por Yahoo (%s) sin inferir el símbolo pedido", async (symbol) => {
+    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(jsonResponse({ chart: { result: [{
+      meta: { currency: "USD", symbol }, timestamp: [1_700_000_000], indicators: { adjclose: [{ adjclose: [100] }] },
+    }] } }));
+    const provider = createYahooProvider({ fetchImpl, env: getMarketDataEnv() });
+    expect((await provider.fetchHistory("^GSPC", "2y")).symbol).toBe(symbol);
+  });
+
   it("returns points derived from adjclose and timestamps", async () => {
     const ts = [1_700_000_000, 1_700_086_400, 1_700_172_800];
     const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(
