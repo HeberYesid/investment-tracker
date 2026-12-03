@@ -282,7 +282,7 @@
         "El alta repetida conserva la contraseña anterior y los métodos existentes siguen disponibles (R3–R4)"
       ],
       "sdd": true,
-      "status": "spec_ready"
+      "status": "done"
     }
   ]
 }

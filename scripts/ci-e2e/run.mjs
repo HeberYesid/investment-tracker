@@ -196,12 +196,14 @@ try {
     .replace(/^(port|shadow_port) = (5542[0124])(\r?)$/gm, (_, key, port, cr) => `${key} = ${portBase + Number(port) - 55420}${cr}`);
   if (emailPassword) {
     const allowlist = `additional_redirect_urls = ["${site}/auth/callback**"]`;
+    const emailConfirmation = /(^\[auth\.email\]\r?\n[^[]*?^enable_confirmations = )false\b/m;
     const authLines = stackConfig.split(/^\[/m).find((section) => section.startsWith("auth]"))?.split(/\r?\n/);
     if (!authLines?.includes(allowlist) || !authLines.includes(`site_url = "${site}"`) ||
-        !/^\[auth\.email\]\r?\n/m.test(stackConfig)) {
-      throw new Error("La configuración temporal de Auth no admite el destino de recuperación.");
+        !emailConfirmation.test(stackConfig)) {
+      throw new Error("La configuración temporal de Auth no permite preparar confirmación y recuperación.");
     }
     stackConfig = stackConfig.replace(allowlist, `additional_redirect_urls = ["${site}/auth/callback**", "${recoveryCallback}"]`)
+      .replace(emailConfirmation, "$1true")
       .replace(/^(\[auth\.email\])(\r?\n)/m, '$1$2max_frequency = "1ms"$2');
   }
   writeFileSync(join(configDir, "config.toml"), stackConfig);

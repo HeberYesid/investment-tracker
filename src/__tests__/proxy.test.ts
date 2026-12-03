@@ -77,3 +77,10 @@ it.each([
   expect(response.headers.get("set-cookie")).toBeNull();
   if (method === "POST") expect(checkRateLimit).toHaveBeenCalledOnce();
 });
+
+it("rechaza el alta al superar el límite antes de tocar la sesión", async () => {
+  vi.mocked(checkRateLimit).mockReturnValueOnce({ allowed: false, remaining: 0, reset: 0 });
+  const response = await proxy(new NextRequest("https://test.example.com/api/v1/auth/signup", { method: "POST" }));
+  expect(response.status).toBe(429);
+  expect(updateSession).not.toHaveBeenCalled();
+});

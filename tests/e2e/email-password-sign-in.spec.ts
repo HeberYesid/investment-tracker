@@ -5,7 +5,7 @@ import {
   accountIds, accountSnapshot, createPasswordAccount, ephemeralSettings, expireRecoveryMail, expectCurrentPassword,
   expectGuestApi, expectNoRecoveryForm, expectPasswordRejected, expectPasswordSaved, expectRecoveryForm,
   expectUpdateRejected, invalidCredentials, magicMail, magicSignIn, markSessionForRefresh, neutralMessage, permitCookie, post, recovery,
-  recoveryForm, recoveryMail, recoveryTitle, revokeSession, savePassword, signin, signOut, site, submitRecovery,
+  recoveryForm, recoveryMail, recoveryTitle, revokeSession, savePassword, signin, signOut, signupMail, site, submitRecovery,
   testEmail, testPassword, update, updatePage, verifierCookie, verifyMailLink, visitCallback, watchPost, withNext,
 } from "./email-password-sign-in.helpers";
 
@@ -78,7 +78,8 @@ test("entra con contraseña y el servidor y API ven la cuenta", async ({ page, e
   }
 });
 
-test("crea una cuenta con contraseña y conserva sus credenciales al repetir el registro", async ({ page, ephemeral }) => {
+test("crea una cuenta con contraseña y conserva sus credenciales al repetir el registro", async ({ page, ephemeral }, testInfo) => {
+  test.setTimeout(45_000);
   const email = testEmail();
   const password = testPassword();
   expect(await accountIds(ephemeral, email)).toEqual([]);
@@ -89,13 +90,30 @@ test("crea una cuenta con contraseña y conserva sus credenciales al repetir el 
   const signupPassword = signupForm.getByLabel("Contraseña", { exact: true });
   await expect(signupEmail).toHaveAttribute("autocomplete", "username");
   await expect(signupPassword).toHaveAttribute("autocomplete", "new-password");
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  await signupEmail.focus();
   await signupEmail.fill(email);
-  await signupPassword.fill(password);
-  const completed = watchPost(page, signup);
-  await signupPassword.press("Enter");
-  const response = await completed;
-  expect(response.status()).toBe(200);
-  expect(await response.headerValue("cache-control")).toContain("no-store");
+  await page.keyboard.press("Tab");
+  await expect(signupPassword).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await signupEmail.clear();
+  await page.screenshot({ path: testInfo.outputPath("registro-320.png"), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({ path: testInfo.outputPath("registro-1280.png"), fullPage: true });
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  await signupEmail.fill(email);
+  const link = await signupMail(page, ephemeral, email, async () => {
+    await signupPassword.fill(password);
+    const completed = watchPost(page, signup);
+    await signupPassword.press("Enter");
+    const response = await completed;
+    expect(response.status()).toBe(200);
+    expect(await response.headerValue("cache-control")).toContain("no-store");
+    await expect(page.getByRole("status")).toContainText("Ábrelo en este mismo navegador");
+    await expectGuestApi(page);
+  });
+  await visitCallback(page, await verifyMailLink(link));
 
   await expectSignedIn(page, destination);
   const account = await accountSnapshot(page, ephemeral);
@@ -109,6 +127,8 @@ test("crea una cuenta con contraseña y conserva sus credenciales al repetir el 
   const repeated = await post(page.request, signup, { email, password: differentPassword });
   expect(repeated.status()).toBe(200);
   expect(await repeated.json()).toEqual({ message: expect.any(String) });
+  expect(repeated.headersArray().some(({ name, value }) =>
+    name.toLowerCase() === "set-cookie" && value.includes("-code-verifier"))).toBe(false);
   await expectPasswordRejected(page, email, differentPassword);
 
   await page.goto(withNext(destination));

@@ -40,3 +40,7 @@ Ninguna.
 ## Impact
 
 Interfaz de Auth, nuevo endpoint de registro y pruebas. La política de altas, los roles, la base de datos y la configuración remota quedan fuera del cambio. El proveedor decide si exige confirmación antes de emitir una sesión.
+
+## Aprobación
+
+El usuario aprobó incorporar la implementación existente el 2026-12-03, después de revisar su alcance y confirmar que todavía no estaba en `main`.

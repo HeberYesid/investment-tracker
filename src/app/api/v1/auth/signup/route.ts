@@ -36,7 +36,11 @@ export async function POST(request: NextRequest) {
         }
         return signedIn;
       }
-      if (!error && data.user) return response;
+      if (!error && data.user) {
+        // Auth también responde con un usuario sin identidades cuando el correo ya existe.
+        if (data.user.identities?.length === 0) return privateAuthResponse(NextResponse.json(confirmation));
+        return response;
+      }
 
       // El cliente SSR escribe el verificador antes de llamar a Auth. En caso de
       // error se descarta esa respuesta para conservar cualquier enlace previo.

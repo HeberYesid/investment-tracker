@@ -114,4 +114,13 @@ describe("POST /api/v1/auth/signup", () => {
     expect(await duplicate.json()).toEqual(await pending.json());
     expect(duplicate.cookies.getAll()).toEqual([]);
   });
+
+  it("conserva el verificador previo si el proveedor devuelve un usuario ofuscado", async () => {
+    authFetch.mockResolvedValueOnce(Response.json({ ...user, identities: [] }));
+    const response = await post(credentials, { origin, cookie: "sb-test-auth-token-code-verifier=previous" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ message: expect.stringContaining("Ábrelo en este mismo navegador") });
+    expect(response.cookies.getAll()).toEqual([]);
+  });
 });
