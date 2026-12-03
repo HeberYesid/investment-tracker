@@ -1,89 +1,71 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { createElement } from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import AvanzadoPage from "./page";
+import AvanzadoError from "./error";
+import AvanzadoLayout from "./layout";
+import Loading from "./loading";
 
-vi.mock("@/features/avanzado/use-advanced-data", () => ({
-  useAdvancedData: (initial: unknown) => ({
-    loading: false,
-    error: null,
-    payload: initial,
-    reload: vi.fn(),
-  }),
+const { loadAnnual, getContext, redirect } = vi.hoisted(() => ({
+  loadAnnual: vi.fn(), getContext: vi.fn(), redirect: vi.fn((path) => { throw new Error(path); }),
 }));
 
-vi.mock("@/lib/supabase/client", () => ({
-  createBrowserSupabaseClient: () => ({
-    auth: {
-      getUser: () => Promise.resolve({ data: { user: null }, error: null }),
-    },
-  }),
-}));
+vi.mock("next/navigation", () => ({ redirect }));
+vi.mock("@/components/layout/main-navigation", () => ({ MainNavigation: () => <nav /> }));
+vi.mock("@/lib/supabase/auth", () => ({ getPortfolioContext: getContext }));
+vi.mock("@/lib/dashboard/annual-benchmark", () => ({ loadAnnualPortfolioBenchmark: loadAnnual }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/avanzado",
-}));
+const supabase = {};
 
-import { AvanzadoPageClient } from "@/features/avanzado/avanzado-page-client";
-
-const emptyPayload = {
-  summary: null,
-  distribution: null,
-  evolution: null,
-  returns: null,
-  snapshot: null,
-};
-
-const readySummary = { ledgerStatus: "complete" as const, ledgerIssues: [],
-  equityUsd: "1000",
-  investedUsd: "800",
-  realizedPnlUsd: "0",
-  unrealizedPnlUsd: "200",
-  totalPnlUsd: "200",
-  returnPct: 25,
-  twr: null,
-  holdingsCount: 0, hasActiveTrades: false,
-  isEstimated: false,
-  isAnyStale: false,
-  staleTickers: [] as string[],
-};
-
-describe("avanzado dashboard client", () => {
+describe("/avanzado", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    getContext.mockResolvedValue({ kind: "active", portfolio: { portfolioId: "active" }, supabase });
   });
 
-  it("shows the empty state when the portfolio has no holdings", async () => {
-    render(
-      createElement(AvanzadoPageClient, {
-        initialPayload: { ...emptyPayload, summary: readySummary },
-      }),
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId("avanzado-empty")).toBeInTheDocument();
-    });
-    expect(
-      screen.getByRole("heading", { name: "Tu portafolio está vacío" }),
-    ).toBeInTheDocument();
+  it("renderiza una tabla de cuatro columnas con fechas, Parcial, cero y faltantes", async () => {
+    loadAnnual.mockResolvedValue({ kind: "ready", rows: [
+      { year: 2025, current: false, start: "2025-04-14", end: "2025-12-31", partial: true, portfolio: 0, sp500: 0.05, nasdaq: 0.1 },
+      { year: 2026, current: true, start: "2025-12-31", end: null, partial: false, portfolio: null, sp500: null, nasdaq: null },
+    ] });
+    render(<AvanzadoLayout>{await AvanzadoPage()}</AvanzadoLayout>);
+    expect(loadAnnual).toHaveBeenCalledExactlyOnceWith("active", supabase);
+    expect(screen.getByRole("heading", { name: "Análisis avanzado del portafolio" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation")).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Rendimiento anual en USD" });
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(within(table).getAllByRole("columnheader").map((element) => element.textContent)).toEqual(["Año", "Mi portafolio", "S&P 500", "Nasdaq-100"]);
+    const partial = within(table).getByRole("row", { name: /2025 Parcial/ });
+    expect(partial.textContent).toContain("14/04/2025");
+    expect(within(partial).getAllByRole("cell").map((element) => element.textContent?.replace(/\s/g, ""))).toEqual(["0%", "5%", "10%"]);
+    expect(within(table).getAllByText("No disponible")).toHaveLength(3);
+    expect(within(table).getByText("Sin corte final verificado")).toBeInTheDocument();
+    expect(screen.getByText(/ambos índices reinvierten dividendos brutos/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("summary-cards")).not.toBeInTheDocument();
   });
 
-  it("renders the ready state with summary cards when holdings exist", async () => {
-    render(
-      createElement(AvanzadoPageClient, {
-        initialPayload: {
-          ...emptyPayload,
-          summary: { ...readySummary, holdingsCount: 3, hasActiveTrades: true },
-          distribution: { dim: "broker", slices: [], unclassified: false, totalUsd: "0", ledgerStatus: "complete", ledgerIssues: [] },
-          returns: { groupBy: "stock", ledgerStatus: "complete", ledgerIssues: [], rows: [] },
-        },
-      }),
-    );
+  it("redirige antes de leer cuando no hay sesión o portafolio activo", async () => {
+    getContext.mockResolvedValueOnce({ kind: "anonymous" }).mockResolvedValueOnce({ kind: "no-membership" });
+    await expect(AvanzadoPage()).rejects.toThrow("/login");
+    await expect(AvanzadoPage()).rejects.toThrow("/");
+    expect(loadAnnual).not.toHaveBeenCalled();
+  });
 
-    await waitFor(() => {
-      expect(screen.getByTestId("avanzado-ready")).toBeInTheDocument();
-    });
-    expect(screen.getByTestId("summary-cards")).toBeInTheDocument();
+  it("conserva las dos acciones del vacío confirmado", async () => {
+    loadAnnual.mockResolvedValue({ kind: "empty" });
+    render(await AvanzadoPage());
+    expect(screen.getByRole("link", { name: "Registrar operación" })).toHaveAttribute("href", "/trades/new");
+    expect(screen.getByRole("link", { name: "Importar CSV" })).toHaveAttribute("href", "/import");
+  });
+
+  it("anuncia la carga y reintenta el segmento sin invocar un endpoint", async () => {
+    const retry = vi.fn();
+    const { unmount } = render(<Loading />);
+    expect(screen.getByRole("status")).toHaveTextContent("Cargando comparación anual");
+    unmount();
+    render(<AvanzadoError retry={retry} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar la comparación anual");
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(retry).toHaveBeenCalledOnce();
   });
 });

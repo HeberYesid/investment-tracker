@@ -15,6 +15,12 @@ export type TradeListResult = {
   };
 };
 
+export function selectActiveTrades(supabase: SupabaseClient, portfolioId: string, columns: string, count?: "exact") {
+  const table = supabase.from("trades");
+  const query = count ? table.select(columns, { count }) : table.select(columns);
+  return query.eq("portfolio_id", portfolioId).is("deleted_at", null);
+}
+
 type TradeRow = {
   assets?: { ticker?: string; name?: string } | { ticker?: string; name?: string }[];
   brokers?: { name?: string; code?: string } | { name?: string; code?: string }[];

@@ -70,3 +70,7 @@
 
 - El resumen mensual valora posiciones en COP con cierres ajustados verificados y la TRM del día. El despacho histórico exige una credencial de un solo uso; la serie mensual permanece separada del gráfico.
 - 6/6 tareas, revisión independiente, `node init-full.mjs` y Chromium 4/4 con build y Postgres locales aprobados. [Evidencia y trazabilidad](impl_monthly-summary-cop.md#evidencia-y-recuperación).
+
+<!-- SESIÓN: 2026-12-02 | Feature: annual-portfolio-benchmark | Agente: opencode | Resultado: done -->
+
+- Cerrada la comparación anual en `/avanzado` con 9/9 tareas aplicables, revisión independiente y `node init-full.mjs` aprobados. Por decisión del usuario, la integración de datos reales (T1) quedó fuera del alcance. En el entorno normal, las tres series muestran `No disponible` sin cortes verificables. [Evidencia y trazabilidad](impl_annual-portfolio-benchmark.md#verificación-local).

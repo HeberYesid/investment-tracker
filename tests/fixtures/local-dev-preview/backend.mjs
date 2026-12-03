@@ -1,13 +1,14 @@
 import { randomUUID, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { syntheticAnnualHistory } from "../annual-history.mjs";
 
 const uuid = (group) => `${group}0000000-0000-4000-8000-000000000001`;
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const opaque = () => randomBytes(24).toString("base64url");
 const demoId = "20000000-0000-0000-0000-000000000001";
 const portfolio = { portfolio_id: uuid(2), name: "Cartera sintética", role: "OWNER", base_currency: "USD" };
-const asset = { id: uuid(3), ticker: "SINT", name: "Activo sintético", sector: "Technology", country: "US", exchange: "NYSE", currency: "USD", asset_type: "STOCK" };
+const asset = { id: uuid(3), ticker: "SINT", yahoo_symbol: "SINT", name: "Activo sintético", sector: "Technology", country: "US", exchange: "NYSE", currency: "USD", asset_type: "STOCK" };
 const benchmark = { id: "30000000-0000-4000-8000-000000000002", ticker: "^GSPC", yahoo_symbol: "^GSPC" };
 const broker = { id: uuid(4), code: "TRII", name: "Trii" };
 
@@ -23,8 +24,10 @@ export async function startPreviewBackend({ charts = false } = {}) {
   const publicKey = `preview-public-${opaque()}`;
   const serviceKey = `preview-demo-${opaque()}`;
   const cookie = `base64-${encode(session)}`;
+  const first = new Date(day(45));
+  while ([0, 6].includes(first.getUTCDay())) first.setUTCDate(first.getUTCDate() - 1);
   const trade = { id: uuid(5), portfolio_id: portfolio.portfolio_id, broker_id: broker.id, asset_id: asset.id,
-    trade_type: "BUY", trade_date: day(45).slice(0, 10), quantity: 2, price_original: "100", commission_original: "0",
+    trade_type: "BUY", trade_date: first.toISOString().slice(0, 10), quantity: 2, price_original: "100", commission_original: "0",
     currency_original: "USD", fx_rate_to_usd: "1", price_usd: "100", commission_usd: "0", total_invested_usd: "200",
     source: "MANUAL", source_file_id: null, notes: "Operación semilla", created_at: day(45), updated_at: day(45), deleted_at: null,
     assets: asset, asset, brokers: broker, broker };
@@ -44,6 +47,7 @@ export async function startPreviewBackend({ charts = false } = {}) {
   const benchmarkHistory = charts ? [3, 2, 1].map((ago) => market(benchmark.id, String(1300 - ago * 100), monthClose(ago).toISOString()))
     : [market(benchmark.id, "1100", day(1)), market(benchmark.id, "1000", day(45))];
   const requests = new Set();
+  let nextTradeReadFailure = false;
   let origin;
   const server = createServer(async (req, res) => {
     const send = (data, status = 200, headers = {}) => {
@@ -67,6 +71,11 @@ export async function startPreviewBackend({ charts = false } = {}) {
         requests.add(`${method} ${pathname}`);
       }
       if (method === "GET" && pathname === "/ready") return send({ ready: true });
+      if (method === "GET" && pathname === "/fixtures/annual-history") {
+        if (req.headers.authorization || req.headers.apikey || req.headers.cookie || [...params.keys()].some((key) => !["from", "to", "asset"].includes(key))) return deny();
+        requests.add("GET /fixtures/annual-history");
+        return send(syntheticAnnualHistory(params, new Map([["SINT:NYSE:USD", "100"]])));
+      }
       if (method === "GET" && pathname === "/auth/v1/user") return owner ? send(user) : deny(401);
       if (method === "POST") {
         const rpc = pathname.replace(/^\/rest\/v1\/rpc\//, "");
@@ -95,6 +104,10 @@ export async function startPreviewBackend({ charts = false } = {}) {
         const ownRead = owner && portfolioId === portfolio.portfolio_id;
         const dateRead = service && portfolioId === portfolio.portfolio_id && params.get("select") === "created_at";
         if (!demoRead && !ownRead && !dateRead) return deny();
+        if (ownRead && nextTradeReadFailure && params.get("select")?.includes("assets(yahoo_symbol")) {
+          nextTradeReadFailure = false;
+          return send({ message: "Fallo sintético de lectura" }, 400);
+        }
         const rows = (charts ? chartTrades : [trade]).filter((item) => !params.has("id") || eq("id") === item.id)
           .map((item) => dateRead ? { created_at: item.created_at } : { ...item, portfolio_id: portfolioId,
             quantity: params.get("select")?.includes("quantity::text") ? String(item.quantity) : item.quantity });
@@ -140,5 +153,5 @@ export async function startPreviewBackend({ charts = false } = {}) {
     server.close((error) => error ? reject(error) : resolve());
     server.closeAllConnections();
   });
-  return { origin, close, session, cookie, publicKey, serviceKey, requests };
+  return { origin, close, session, cookie, publicKey, serviceKey, requests, failNextTradeRead: () => { nextTradeReadFailure = true; } };
 }
