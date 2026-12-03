@@ -35,10 +35,17 @@ export const importLabels = {
     errors: "Errores",
     noErrors: "Sin errores",
     invalidStoredTradePair: "El tipo o la cantidad de la operación guardada no son válidos.",
+    invalidStoredTradeValues: "Los valores de la operación guardada no se pueden normalizar a USD.",
+    inconsistentImport: "Las filas guardadas no coinciden con la vista previa. Vuelve a abrir la importación y revisa su contenido antes de confirmar.",
+    reconcileLegacyImport: "Esta importación ya tiene operaciones vinculadas. Revisa el extracto y concilia esas operaciones antes de confirmar.",
     xtbFeeIssues: {
       XTB_FEE_SYMBOL: "El cargo XTB no tiene un símbolo utilizable.",
       XTB_FEE_AMOUNT: "Revisa la columna Amount del cargo XTB: debe contener un número negativo (por ejemplo, -2.50), sin texto de moneda, que no se redondee a cero.",
       XTB_FEE_DATE: "El cargo XTB no tiene una fecha válida en Time.",
+    },
+    etoroIssues: {
+      ETORO_ACTIVITY: "No se pudo verificar la operación de eToro.",
+      ETORO_CLOSE: "No se pudo verificar la identidad, las fechas, las unidades o el precio en USD del cierre de eToro.",
     },
     confirmImport: "Confirmar importación",
     confirming: "Confirmando...",

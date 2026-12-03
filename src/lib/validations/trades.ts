@@ -204,7 +204,9 @@ export function serializeTradeDTO(
   return dto;
 }
 
-export function normalizeTradeUsdValues(input: CreateTradeInput): NormalizedTradeValues {
+type TradeUsdInput = Pick<CreateTradeInput, "trade_type" | "quantity" | "price_original" | "commission_original" | "fx_rate_to_usd">;
+
+export function normalizeTradeUsdValues(input: TradeUsdInput): NormalizedTradeValues {
   const price_usd = input.price_original * input.fx_rate_to_usd;
   const commission_usd = input.commission_original * input.fx_rate_to_usd;
 

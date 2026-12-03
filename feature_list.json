@@ -270,6 +270,21 @@
       ],
       "sdd": true,
       "status": "done"
+    },
+    {
+      "id": 24,
+      "name": "audit-portfolio-data-integrity",
+      "title": "Integridad de importaciones y valoraci├│n del portafolio",
+      "description": "Corregir los hallazgos 1 a 5 de prioridad alta de la auditor├¡a: confirmaci├│n CSV duplicada, saldos con operaciones omitidas, truncamiento de importaciones, moneda de precios hist├│ricos y cierres de eToro.",
+      "acceptance": [
+        "Una confirmaci├│n CSV simult├ínea o reintentada no duplica operaciones y conserva el ├®xito parcial previsto",
+        "El dashboard incluye las 1.001 operaciones cuando la API limita cada lectura a 1.000; una lectura incompleta no se muestra como saldo definitivo",
+        "Vista previa, detalle y confirmaci├│n de una importaci├│n de 1.001 filas no omiten registros ni los dan por importados",
+        "El hist├│rico conserva la moneda de origen; COP 40.000 se normaliza a USD 10 con tasa hist├│rica aplicable y no se valora con una tasa ausente",
+        "Los cierres completos y parciales de eToro se reflejan una sola vez con datos verificables; los cierres sin evidencia suficiente se se├▒alan"
+      ],
+      "sdd": true,
+      "status": "in_progress"
     }
   ]
 }

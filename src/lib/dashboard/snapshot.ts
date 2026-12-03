@@ -187,6 +187,7 @@ async function fetchBenchmarkRawDataInner(): Promise<BenchmarkRawData> {
       .eq("asset_id", assetId)
       .eq("source", "BENCHMARK_HISTORY")
       .eq("currency", "USD")
+      .not("history_evidence", "is", null)
       .order("observed_at", { ascending: false })
       .limit(BENCHMARK_HISTORY_LIMIT),
     supabase

@@ -7,6 +7,8 @@ import { XtbParser } from "@/lib/csv/parsers/xtb";
 import { TriiParser } from "@/lib/csv/parsers/trii";
 import { EtradingBancolombiaParser } from "@/lib/csv/parsers/etrading-bancolombia";
 import type { ParsedCsvTrade } from "@/lib/csv/types";
+import { validateParsedRows } from "@/lib/csv/validation";
+import { buildPositionLedger, QUANTITY_SCALE } from "@/lib/calculations/position-ledger";
 import { xtbCashOperations } from "../../../tests/fixtures/files/xtb-cash-operations";
 
 function readFixtureAsBuffer(name: string): ArrayBuffer {
@@ -21,15 +23,17 @@ describe("otros_parsers_preservan_comisiones_asociadas", () => {
   it("eToro suma las comisiones asociadas y omite el cargo suelto de actividad", () => {
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
-      ["Acción", "Tipo", "Importe", "Unidades", "Fecha de apertura", "Comisiones de diferencial (USD)", "Comisiones nocturnas y dividendos"],
-      ["BUY", "ACME", 100, 1, "17/01/2025", 1.25, 0.75],
+      ["ID de posición", "Acción", "Tipo", "Unidades", "Fecha de apertura", "Fecha de cierre", "Tasa de apertura (USD)", "Tasa de cierre (USD)", "Comisiones de diferencial (USD)", "Comisiones nocturnas y dividendos (USD)"],
+      ["P1", "BUY", "ACME", 1, "17/01/2025", "18/01/2025", 100, 110, 1.25, 0.75],
     ]), "Posiciones cerradas");
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
-      ["Tipo", "Fecha", "Detalles", "Importe", "Unidades"],
-      ["Comisión", "18/01/2025", "ACME", -2, "-"],
+      ["Tipo", "Fecha", "Detalles", "Importe", "Unidades", "ID de posición"],
+      ["Posición cerrada", "18/01/2025", "ACME/USD", 110, 1, "P1"],
+      ["Comisión", "18/01/2025", "ACME", -2, "-", "P1"],
     ]), "Actividad");
     const rows = new EtoroParser().parse("etoro.xlsx", XLSX.write(book, { type: "array", bookType: "xlsx" }));
-    expect(rows).toMatchObject([{ trade_type: "BUY", ticker: "ACME", commission_original: 2 }]);
+    expect(rows).toMatchObject([{ trade_type: "BUY", ticker: "ACME", commission_original: 0 },
+      { trade_type: "SELL", ticker: "ACME", commission_original: 2 }]);
   });
 
   it("Trii conserva las comisiones del CSV y omite canceladas y tipos no mapeados", () => {
@@ -65,17 +69,142 @@ describe("otros_parsers_preservan_comisiones_asociadas", () => {
 
 describe("EtoroParser (XLSX real format)", () => {
   const parser = new EtoroParser();
+  const tradesFrom = (buffer: ArrayBuffer) => parser.parse("etoro-account.xlsx", buffer)
+    .filter((row): row is ParsedCsvTrade => !("issue" in row));
+  const activityHeader = ["ID de posición", "Tipo", "Fecha", "Detalles", "Importe", "Unidades", "ID de cierre"];
+  const closedHeader = ["ID de posición", "Acción", "Long / Short", "Tipo", "Unidades", "Fecha de apertura", "Fecha de cierre",
+    "Tasa de apertura (USD)", "Tasa de cierre (USD)", "ID de cierre", "ID de posición original"];
+  function parseWorkbook(activity: (string | number)[][], closed: (string | number)[][], closedColumns = closedHeader) {
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([activityHeader, ...activity]), "Actividad");
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([closedColumns, ...closed]), "Posiciones cerradas");
+    return validateParsedRows(parser.parse("etoro.xlsx", XLSX.write(book, { type: "array", bookType: "xlsx" })), "ETORO");
+  }
+
+  function balance(rows: ReturnType<typeof parseWorkbook>, through: string) {
+    const trades = rows.flatMap(({ valid, parsed }, index) => valid && parsed && parsed.trade_date <= through ? [{
+      id: `50000000-0000-4000-8000-${String(index).padStart(12, "0")}`, asset_id: "30000000-0000-4000-8000-000000000001",
+      broker_id: "40000000-0000-4000-8000-000000000001", trade_type: parsed.trade_type, trade_date: parsed.trade_date,
+      quantity: String(parsed.quantity), price_usd: String(parsed.price_original), commission_usd: String(parsed.commission_original), deleted_at: null,
+    }] : []);
+    return buildPositionLedger(trades, [], []).positions[0];
+  }
+
+  it("reconstruye un cierre total repetido en ambas hojas una sola vez", () => {
+    const rows = parseWorkbook([
+      ["P1", "Posición abierta", "17/01/2025 09:00:00", "ACME/USD", 100, 1],
+      ["P1", "Posición cerrada", "18/01/2025 10:00:00", "ACME/USD", 10, 1],
+    ], [["P1", "Acme (ACME)", "Long", "Acciones", 1, "17/01/2025 09:00:00", "18/01/2025 10:00:00", 100, 110]]);
+    expect(rows.map(({ valid, parsed }) => [valid, parsed?.trade_type, parsed?.trade_date, parsed?.price_original])).toEqual([
+      [true, "BUY", "2025-01-17", 100], [true, "SELL", "2025-01-18", 110],
+    ]);
+    expect(balance(rows, "2025-01-18")?.balance?.quantity).toBe(0n);
+  });
+
+  it("mantiene una apertura y dos cierres parciales con remanente vinculado", () => {
+    const rows = parseWorkbook([["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10]], [
+      ["P1", "Acme (ACME)", "Long", "Acciones", 4, "17/01/2025", "18/01/2025", 100, 110, "C1"],
+      ["P2", "Acme (ACME)", "Long", "Acciones", 6, "17/01/2025", "19/01/2025", 100, 110, "C2", "P1"],
+    ]);
+    expect(rows.map(({ valid, parsed }) => [valid, parsed?.trade_type, parsed?.quantity])).toEqual([
+      [true, "BUY", 10], [true, "SELL", 4], [true, "SELL", 6],
+    ]);
+    expect(balance(rows, "2025-01-18")?.balance?.quantity).toBe(6n * QUANTITY_SCALE);
+    expect(balance(rows, "2025-01-19")?.balance?.quantity).toBe(0n);
+  });
+
+  it("no infiere una apertura del tamaño vendido cuando Actividad identifica un cierre parcial", () => {
+    const rows = parseWorkbook([["P1", "Cierre parcial", "18/01/2025", "ACME/USD", 440, 4]], [
+      ["P1", "Acme (ACME)", "Long", "Acciones", 4, "17/01/2025", "18/01/2025", 100, 110, "C1"],
+    ]);
+    expect(rows).not.toHaveLength(0);
+    expect(rows.every(({ valid, raw }) => !valid && raw["ID de posición"] === "P1")).toBe(true);
+  });
+
+  it.each([["Posición cerrada", 4], ["Cierre parcial", 10]])(
+    "conserva la apertura y señala %s si sus %s unidades contradicen el saldo", (type, units) => {
+      const rows = parseWorkbook([
+        ["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10],
+        ["P1", type, "18/01/2025", "ACME/USD", 110 * units, units, "C1"],
+      ], [["P1", "Acme (ACME)", "Long", "Acciones", units, "17/01/2025", "18/01/2025", 100, 110, "C1"]]);
+      expect(rows.filter(({ valid }) => valid).map(({ parsed }) => [parsed?.trade_type, parsed?.quantity])).toEqual([["BUY", 10]]);
+      expect(rows.some(({ valid, raw }) => !valid && raw["ID de posición"] === "P1")).toBe(true);
+    },
+  );
+
+  it("conserva la fecha aunque el libro no pueda ordenar apertura y cierre intradía", () => {
+    const rows = parseWorkbook([["P1", "Posición abierta", "17/01/2025 09:00:00", "ACME/USD", 100, 1]], [
+      ["P1", "Acme (ACME)", "Long", "Acciones", 1, "17/01/2025 09:00:00", "17/01/2025 10:00:00", 100, 110],
+    ]);
+    expect(rows.map(({ parsed }) => parsed?.trade_date)).toEqual(["2025-01-17", "2025-01-17"]);
+    expect(balance(rows, "2025-01-17")).toMatchObject({ issue: { code: "AMBIGUOUS_DAY_ORDER" } });
+  });
+
+  it("no infiere otra apertura desde un posible remanente con ID nuevo y sin vínculo", () => {
+    const rows = parseWorkbook([["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10]], [
+      ["P1", "Acme (ACME)", "Long", "Acciones", 4, "17/01/2025", "18/01/2025", 100, 110, "C1"],
+      ["P2", "Acme (ACME)", "Long", "Acciones", 6, "17/01/2025", "19/01/2025", 100, 110, "C2"],
+    ]);
+    expect(rows.filter(({ valid }) => valid).map(({ parsed }) => [parsed?.trade_type, parsed?.quantity])).toEqual([["BUY", 10], ["SELL", 4]]);
+    expect(rows.find(({ valid }) => !valid)?.raw["ID de posición"]).toBe("P2");
+  });
+
+  it("distingue cierres idénticos acreditados por identificadores de evento", () => {
+    const first = ["P1", "Acme (ACME)", "Long", "Acciones", 5, "17/01/2025", "18/01/2025 09:00:00", 100, 110, "C1"];
+    const rows = parseWorkbook([
+      ["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10],
+      ["P1", "Cierre parcial", "18/01/2025", "ACME/USD", 550, 5, "C1"],
+      ["P1", "Posición cerrada", "18/01/2025", "ACME/USD", 550, 5, "C2"],
+    ], [
+      first, [...first.slice(0, 6), "18/01/2025 11:00:00", 100, 110, "C2"], first,
+    ]);
+    expect(rows.map(({ valid, parsed }) => [valid, parsed?.trade_type, parsed?.quantity])).toEqual([
+      [true, "BUY", 10], [true, "SELL", 5], [true, "SELL", 5],
+    ]);
+  });
+
+  it("señala los cierres con IDs distintos si sus fechas no permiten comprobar cuál agotó el saldo", () => {
+    const rows = parseWorkbook([
+      ["P1", "Posición abierta", "17/01/2025", "ACME/USD", 1000, 10],
+      ["P1", "Cierre parcial", "18/01/2025", "ACME/USD", 550, 5, "C1"],
+      ["P1", "Posición cerrada", "18/01/2025", "ACME/USD", 550, 5, "C2"],
+    ], [
+      ["P1", "Acme (ACME)", "Long", "Acciones", 5, "17/01/2025", "18/01/2025", 100, 110, "C2"],
+      ["P1", "Acme (ACME)", "Long", "Acciones", 5, "17/01/2025", "18/01/2025", 100, 110, "C1"],
+    ]);
+    expect(rows.filter(({ valid }) => valid).map(({ parsed }) => [parsed?.trade_type, parsed?.quantity])).toEqual([["BUY", 10]]);
+    expect(rows.some(({ valid, raw }) => !valid && raw.Hoja === "Posiciones cerradas")).toBe(true);
+  });
+
+  it("no usa una tasa de cierre sin moneda aunque el extracto informe el tipo de cambio y la ganancia en USD", () => {
+    const rows = parseWorkbook([
+      ["P1", "Posición abierta", "17/01/2025", "ACME/USD", 100, 1],
+      ["P1", "Posición cerrada", "18/01/2025", "ACME/USD", 20, 1],
+    ], [["P1", "Acme (ACME)", "Long", "Acciones", 1, "17/01/2025", "18/01/2025", 100, 110, 1.09, 20]],
+    [...closedHeader.slice(0, 8), "Tasa de cierre", "Tipo de cambio al cierre (USD)", "Ganancias (USD)"]);
+    expect(rows.filter(({ valid }) => valid).map(({ parsed }) => [parsed?.trade_type, parsed?.price_original])).toEqual([["BUY", 100]]);
+    expect(rows.some(({ valid, raw }) => !valid && raw.Hoja === "Posiciones cerradas")).toBe(true);
+  });
+
+  it("muestra una incidencia sin inventar una compra o venta desde un cierre incompleto", () => {
+    const rows = parseWorkbook([
+      ["P3", "Posición cerrada", "18/01/2025", "ACME/USD", 20, 1],
+      ["P4", "Dividendo", "19/01/2025", "VTI/USD", 1, "-"],
+    ], [["P1", "Acme (ACME)", "Long", "Acciones", 1, "17/01/2025", "", 100, ""]]);
+    expect(rows.filter(({ valid }) => valid).map(({ parsed }) => parsed?.trade_type)).toEqual(["DIVIDEND"]);
+    expect(rows.filter(({ valid }) => !valid).map(({ raw }) => raw["ID de posición"]).sort()).toEqual(["P1", "P3"]);
+  });
 
   it("parses the etoro-account.xlsx fixture", () => {
     const buffer = readFixtureAsBuffer("etoro-account.xlsx");
-    const trades = parser.parse("etoro-account.xlsx", buffer);
+    const trades = tradesFrom(buffer);
     // 1 position open (BUY) + 2 dividends = 3 trades
     expect(trades.length).toBeGreaterThanOrEqual(2);
   });
 
   it("parses 'Posición abierta' as BUY with correct price", () => {
     const buffer = readFixtureAsBuffer("etoro-account.xlsx");
-    const trades = parser.parse("etoro-account.xlsx", buffer);
+    const trades = tradesFrom(buffer);
     const buy = trades.find((t) => t.trade_type === "BUY");
     expect(buy).toBeDefined();
     expect(buy!.ticker).toBe("VTI");
@@ -87,7 +216,7 @@ describe("EtoroParser (XLSX real format)", () => {
 
   it("parses 'Dividendo' as DIVIDEND", () => {
     const buffer = readFixtureAsBuffer("etoro-account.xlsx");
-    const trades = parser.parse("etoro-account.xlsx", buffer);
+    const trades = tradesFrom(buffer);
     const div = trades.find((t) => t.trade_type === "DIVIDEND");
     expect(div).toBeDefined();
     expect(div!.ticker).toBe("VTI");
@@ -96,7 +225,7 @@ describe("EtoroParser (XLSX real format)", () => {
 
   it("ignores 'Depósito' rows", () => {
     const buffer = readFixtureAsBuffer("etoro-account.xlsx");
-    const trades = parser.parse("etoro-account.xlsx", buffer);
+    const trades = tradesFrom(buffer);
     // Should not include the 500 USD deposit
     const totalAmount = trades.reduce((s, t) => s + t.price_original * t.quantity, 0);
     expect(totalAmount).toBeLessThan(1000); // Much less than 500 deposit

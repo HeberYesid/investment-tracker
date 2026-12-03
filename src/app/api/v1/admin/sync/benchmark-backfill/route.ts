@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 
 import { badRequest, forbidden, serverError } from "@/lib/api/errors";
 import { requireApiUser } from "@/lib/api/auth";
@@ -20,6 +21,7 @@ export async function POST(_request: NextRequest) {
 
   try {
     const result = await backfillBenchmarkHistory(service);
+    if (result.inserted > 0) revalidateTag("benchmark", "max");
     if (result.message) {
       return serverError(result.message);
     }

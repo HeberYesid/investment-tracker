@@ -79,8 +79,9 @@ export async function startPreviewBackend({ charts = false } = {}) {
       if (method === "GET" && pathname === "/auth/v1/user") return owner ? send(user) : deny(401);
       if (method === "POST") {
         const rpc = pathname.replace(/^\/rest\/v1\/rpc\//, "");
-        if (!["list_my_portfolio_memberships", "list_portfolio_members", "get_market_data_freshness", "get_latest_market_prices"].includes(rpc)) return deny();
-        if (!(rpc === "get_latest_market_prices" ? service : owner)) {
+        const marketRead = rpc === "read_dashboard_latest_prices" || rpc === "read_dashboard_price_history";
+        if (!["list_my_portfolio_memberships", "list_portfolio_members", "get_market_data_freshness", "read_dashboard_trades"].includes(rpc) && !marketRead) return deny();
+        if (marketRead ? !service : !owner && !(service && rpc === "read_dashboard_trades")) {
           requests.add(`denegado ${rpc}`);
           return deny();
         }
@@ -94,8 +95,16 @@ export async function startPreviewBackend({ charts = false } = {}) {
         if (rpc === "list_portfolio_members") return body.p_portfolio_id === portfolio.portfolio_id
           ? send([{ user_id: user.id, email: user.email, role: "OWNER", created_at: user.created_at }]) : deny();
         if (rpc === "get_market_data_freshness") return send([]);
-        const latest = charts ? [market(asset.id, "110"), market(chartAsset.id, "110")] : [market(asset.id, "132")];
-        return send(latest.filter(({ asset_id }) => body.p_asset_ids?.includes(asset_id)));
+        if (rpc === "read_dashboard_trades") {
+          if (!(owner && body.p_portfolio_id === portfolio.portfolio_id) && !(service && body.p_portfolio_id === demoId)) return deny();
+          const rows = (charts ? chartTrades : [trade]).map((item) => ({ ...item, quantity: String(item.quantity) }));
+          return send({ count: rows.length, rows });
+        }
+        const prices = rpc === "read_dashboard_price_history" ? (charts ? chartHistory : normalHistory)
+          .filter(({ observed_at }) => Date.parse(observed_at) >= Date.parse(body.p_from) && Date.parse(observed_at) < Date.parse(body.p_to))
+          : (charts ? [market(asset.id, "110"), market(chartAsset.id, "110")] : [market(asset.id, "132")]);
+        const rows = prices.filter(({ asset_id }) => body.p_asset_ids?.includes(asset_id)).map((item) => ({ ...item, source: "YAHOO" }));
+        return send({ count: rows.length, rows });
       }
       if (method !== "GET") return deny();
       if (pathname === "/rest/v1/trades") {

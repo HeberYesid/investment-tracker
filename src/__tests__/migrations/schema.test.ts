@@ -168,6 +168,9 @@ async function applyMigrations(db: PGlite) {
   await db.exec(readFileSync(path.join(migrationsDir, "0017_verified_price_history.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0018_monthly_cop_prices.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0019_authorize_price_history_dispatch.sql"), "utf8"));
+  for (const migration of ["0020_atomic_csv_imports.sql", "0021_complete_dashboard_reads.sql", "0022_price_history_provenance.sql"]) {
+    await db.exec(readFileSync(path.join(migrationsDir, migration), "utf8"));
+  }
 }
 
 const itWithDb = it
@@ -366,7 +369,7 @@ describe("sincronización de cierres verificados", () => {
       }
       expect((await db.query(`select price_usd::int from public.eligible_market_prices
         where asset_id::text like 'a100%' order by price_usd`)).rows).toEqual([
-        { price_usd: 10 }, { price_usd: 11 }, { price_usd: 12 },
+        { price_usd: 10 }, { price_usd: 12 },
       ]);
       expect((await db.query(`select price_usd::int from public.get_latest_market_prices(array[
         'a1000000-0000-0000-0000-000000000001'::uuid, 'a1000000-0000-0000-0000-000000000002'::uuid])
@@ -383,6 +386,7 @@ describe("sincronización de cierres verificados", () => {
       values ($1, 40000, 'USD', 40000, 'PRICE_HISTORY', '2025-01-20 15:00Z')`, [asset.id]);
     await db.exec(`insert into public.fx_rates (from_currency, to_currency, rate, source, observed_at) values
       ('COP', 'USD', 0.00025, 'TEST', '2025-01-13 18:00Z'),
+      ('USD', 'COP', 4000, 'TEST', '2025-01-20 08:00Z'),
       ('COP', 'USD', 0.0003, 'TEST', '2025-01-20 16:00Z')`);
     const points = JSON.stringify([
       { observedAt: "2024-12-31T15:00:00Z", price: 40_000, currency: "COP" },

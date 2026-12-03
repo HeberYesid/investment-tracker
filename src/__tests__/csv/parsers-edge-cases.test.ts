@@ -30,7 +30,7 @@ describe("eToro Parser - Edge Cases", () => {
     expect(result).toEqual([]);
   });
 
-  it("skips rows with missing ticker", () => {
+  it("señala una apertura sin ticker", () => {
     const buffer = createXlsxBuffer([
       {
         name: "Actividad de la cuenta",
@@ -41,10 +41,10 @@ describe("eToro Parser - Edge Cases", () => {
       },
     ]);
     const result = parser.parse("test.xlsx", buffer);
-    expect(result).toHaveLength(0);
+    expect(result).toMatchObject([{ issue: "ETORO_ACTIVITY" }]);
   });
 
-  it("skips rows with zero quantity", () => {
+  it("señala una apertura sin unidades", () => {
     const buffer = createXlsxBuffer([
       {
         name: "Actividad de la cuenta",
@@ -55,10 +55,10 @@ describe("eToro Parser - Edge Cases", () => {
       },
     ]);
     const result = parser.parse("test.xlsx", buffer);
-    expect(result).toHaveLength(0);
+    expect(result).toMatchObject([{ issue: "ETORO_ACTIVITY" }]);
   });
 
-  it("skips rows with negative quantity", () => {
+  it("señala una apertura con unidades negativas", () => {
     const buffer = createXlsxBuffer([
       {
         name: "Actividad de la cuenta",
@@ -69,7 +69,7 @@ describe("eToro Parser - Edge Cases", () => {
       },
     ]);
     const result = parser.parse("test.xlsx", buffer);
-    expect(result).toHaveLength(0);
+    expect(result).toMatchObject([{ issue: "ETORO_ACTIVITY" }]);
   });
 
   it("parses DIVIDEND correctly", () => {
@@ -88,8 +88,8 @@ describe("eToro Parser - Edge Cases", () => {
       trade_type: "DIVIDEND",
       ticker: "MSFT",
       quantity: 1,
+      price_original: 25.5,
     });
-    expect(result[0].price_original).toBeCloseTo(25.5, 2);
   });
 
   it("skips deposit transactions", () => {

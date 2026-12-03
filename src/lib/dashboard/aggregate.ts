@@ -65,9 +65,7 @@ export async function loadDashboardAggregate(
   options?: DashboardAggregateOptions & { includeMonthlySummary?: true },
 ): Promise<DashboardAggregate | MonthlyDashboardAggregate> {
   const includeMonthlySummary = scope === "full" && options?.includeMonthlySummary === true;
-  const data = includeMonthlySummary
-    ? await loadDashboardData(portfolioId, supabase, true)
-    : await loadDashboardData(portfolioId, supabase);
+  const data = await loadDashboardData(portfolioId, supabase);
   const now = new Date();
   const [snapshot, monthlySummary] = await Promise.all([
     loadSnapshot(data, supabase, now),

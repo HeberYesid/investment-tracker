@@ -10,7 +10,7 @@ function createBuilder(): MockBuilder {
   const builder: MockBuilder = {};
   const chainMethods = [
     "select", "insert", "update", "eq", "is",
-    "order", "range", "single", "maybeSingle", "limit", "gt", "gte", "lte", "in", "or",
+    "order", "range", "single", "maybeSingle", "limit", "gt", "gte", "lte", "in", "or", "not",
   ];
   for (const method of chainMethods) {
     builder[method] = vi.fn().mockReturnValue(builder);
@@ -27,7 +27,7 @@ const mockSupabase = {
   from: vi.fn().mockImplementation(() => createBuilder()),
   rpc: vi.fn().mockImplementation(() => {
     const result = queuedResults.shift();
-    return { select: () => Promise.resolve(result ?? { data: null, error: null }) };
+    return Promise.resolve(result ?? { data: null, error: null });
   }),
   auth: {
     getUser: vi.fn().mockResolvedValue({
@@ -77,19 +77,24 @@ const assetId = "30000000-0000-4000-8000-000000000001";
 const brokerId = "40000000-0000-4000-8000-000000000001";
 
 function pushTrades(rows: { [key: string]: unknown; quantity: number; price_usd: number; commission_usd: number; trade_date?: string }[] = []) {
-  queuedResults.push({ data: rows.map((row, index) => ({
+  queuedResults.push({ data: { count: rows.length, rows: rows.map((row, index) => ({
     ...row, id: `50000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     trade_date: row.trade_date ?? "2025-01-10", quantity: String(row.quantity),
     price_usd: String(row.price_usd), commission_usd: String(row.commission_usd),
-  })), error: null, count: rows.length });
+    total_invested_usd: String(row.total_invested_usd),
+    assets: row.assets ? { name: null, sector: null, country: null, exchange: null, currency: null, yahoo_symbol: null, ...row.assets } : null,
+    brokers: row.brokers ?? null,
+  })) }, error: null });
 }
 
-function pushPrices(rows: unknown[] = []) {
-  queuedResults.push({ data: rows, error: null });
+function pushPrices(rows: Record<string, unknown>[] = []) {
+  queuedResults.push({ data: { count: rows.length, rows: rows.map((row) => ({ source: "YAHOO", ...row })) }, error: null });
 }
 
-function pushHistoricalPrices(rows: unknown[] = []) {
-  queuedResults.push({ data: rows, error: null });
+function pushHistoricalPrices(rows: Record<string, unknown>[] = []) {
+  queuedResults.push({ data: { count: rows.length, rows: rows.map((row, index) => ({
+    id: `60000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`, ...row, price_usd: String(row.price_usd),
+  })) }, error: null });
 }
 
 function pushNoBenchmarkAsset() {
@@ -107,10 +112,10 @@ it("conserva las claves del agregado público y no activa el resumen por URL", a
   const response = await aggregateGET(new NextRequest("http://localhost/api/v1/dashboard/aggregate?includeMonthlySummary=true&monthlySummary=true"));
   expect(response.status).toBe(200);
   expect(Object.keys(await response.json()).sort()).toEqual(["comparison", "distribution", "evolution", "returns", "snapshot", "summary"]);
-  const tables = mockSupabase.from.mock.calls.map(([table]) => table);
-  expect(tables.filter((table) => table === "trades")).toHaveLength(1);
-  expect(tables.filter((table) => table === "eligible_market_prices")).toHaveLength(1);
-  expect(builders[0].select.mock.calls[0][1]).toEqual({ count: "exact" });
+  expect(mockSupabase.rpc.mock.calls.map(([name]) => name)).toEqual([
+    "read_dashboard_trades", "read_dashboard_latest_prices", "read_dashboard_price_history",
+  ]);
+  expect(mockSupabase.from.mock.calls.map(([table]) => table)).not.toContain("trades");
 });
 
 describe("GET /api/v1/dashboard/summary", () => {
@@ -220,11 +225,12 @@ describe("GET /api/v1/dashboard/distribution", () => {
     const ids = [assetId, "30000000-0000-4000-8000-000000000002", "30000000-0000-4000-8000-000000000003", "30000000-0000-4000-8000-000000000004"];
     const queue = (missing = false) => {
       pushTrades(ids.slice(0, missing ? 4 : 2).map((asset_id, i) => ({ asset_id, broker_id: brokerId,
-        trade_type: "BUY", quantity: 1, price_usd: i === 1 ? 25 : 5, commission_usd: 0, deleted_at: null,
+        trade_type: "BUY", quantity: 1, price_usd: i === 1 ? 25 : 5, total_invested_usd: i === 1 ? 25 : 5, commission_usd: 0, deleted_at: null,
         assets: { ticker: `A${i}`, country: ["US", "United States", "Bermuda", null][i],
           sector: ["Technology", "Information Technology", "Aeroespacial", null][i] },
       })));
       pushPrices([{ asset_id: assetId, price_usd: "75", observed_at: "2025-01-16T18:00:00Z", source: "YAHOO", delayed_until: null }]);
+      pushHistoricalPrices();
     };
     const endpoint = "http://localhost/api/v1/dashboard/distribution?dim=";
     queue();
@@ -259,6 +265,7 @@ describe("GET /api/v1/dashboard/distribution", () => {
       },
     ]);
     pushPrices([]);
+    pushHistoricalPrices();
 
     const request = new NextRequest("http://localhost/api/v1/dashboard/distribution?dim=broker");
     const response = await distributionGET(request);
@@ -280,6 +287,7 @@ describe("GET /api/v1/dashboard/distribution", () => {
       { asset_id: assetId, price_usd: "19.25", observed_at: "2025-01-16T18:00:00Z", source: "YAHOO", delayed_until: null },
       { asset_id: other, price_usd: "17.5", observed_at: "2025-01-15T18:00:00Z", source: "STOOQ", delayed_until: null },
     ]);
+    pushHistoricalPrices();
     const response = await distributionGET(new NextRequest("http://localhost/api/v1/dashboard/distribution?dim=broker"));
     expect(response.status).toBe(200);
     expect(DistributionResponse.parse(await response.json())).toMatchObject({ totalUsd: "36.75", ledgerStatus: "complete",
@@ -324,7 +332,6 @@ describe("GET /api/v1/dashboard/evolution", () => {
       pushPrices();
       pushHistoricalPrices([{ id: "a1000000-0000-4000-8000-000000000001", asset_id: assetId,
         observed_at: "2025-02-28T15:00:00Z", price_usd: "150" }]);
-      pushHistoricalPrices();
     };
     const range = "?from=2025-01-15&to=2025-02-28";
     queue();
@@ -380,6 +387,7 @@ describe("GET /api/v1/dashboard/returns", () => {
       },
     ]);
     pushPrices([]);
+    pushHistoricalPrices();
 
     const request = new NextRequest("http://localhost/api/v1/dashboard/returns?groupBy=stock");
     const response = await returnsGET(request);

@@ -26,8 +26,7 @@ export async function GET(request: NextRequest) {
     const data = await loadDashboardData(portfolio.portfolioId, supabase);
 
     return NextResponse.json(projectDistribution(buildDashboardValuation(data), parsed.data.dim));
-  } catch (err) {
-    if (err instanceof Error) return badRequest(err.message);
+  } catch {
     return serverError();
   }
 }

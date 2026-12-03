@@ -45,7 +45,7 @@ function workerFixture(kind: typeof workers[number], failWork = false, tradeAsse
 
   const client = { rpc: async (_name: string, args: { p_asset_id: string; p_points: unknown[] }) => {
     inserts.push({ table: "market_prices", values: { asset_id: args.p_asset_id } });
-    return { data: { inserted: args.p_points.length, rejected: 0 }, error: null };
+    return { data: { inserted: args.p_points.length, rejected: 0, skipped: 0 }, error: null };
   }, from: (table: string) => {
     let values: Record<string, unknown> = {};
     let inserting = false;

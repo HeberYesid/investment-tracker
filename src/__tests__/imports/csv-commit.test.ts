@@ -1,388 +1,158 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
-
-import type { ParsedCsvTrade } from "@/lib/csv/types";
-
-const requireApiUserWithPortfolioMock = vi.fn();
-const revalidatePathMock = vi.fn();
-const revalidateTagMock = vi.fn();
-
-vi.mock("@/lib/api/auth", () => ({
-  requireApiUserWithPortfolio: (
-    supabase?: SupabaseClient,
-    options?: { writeAccess?: boolean },
-  ) => requireApiUserWithPortfolioMock(supabase, options),
-}));
-
-vi.mock("next/cache", () => ({
-  revalidatePath: (...args: unknown[]) => revalidatePathMock(...args),
-  revalidateTag: (...args: unknown[]) => revalidateTagMock(...args),
-}));
-
+import { revalidatePath, revalidateTag } from "next/cache";
 import { POST } from "@/app/api/v1/imports/csv/commit/route";
 import type { ReferenceItem } from "@/lib/asset-catalog/resolve-references";
 
-const IMPORT_ID = "11111111-1111-4111-8111-111111111111";
-const PORTFOLIO_ID = "22222222-2222-4222-8222-222222222222";
-const BROKER_ID = "33333333-3333-4333-8333-333333333333";
-const ASSET_ID = "44444444-4444-4444-8444-444444444444";
-const ALT_ASSET_ID = "55555555-5555-4555-8555-555555555555";
+const rpc = vi.hoisted(() => vi.fn());
+const requirePortfolio = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/auth", () => ({ requireApiUserWithPortfolio: requirePortfolio }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+
+const importId = "11111111-1111-4111-8111-111111111111";
+const portfolioId = "22222222-2222-4222-8222-222222222222";
+const assetId = "44444444-4444-4444-8444-444444444444";
+const revision = "a".repeat(64);
 const rowId = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
-const choices = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [rowId(i), { kind: "existing", asset_id: ASSET_ID }]));
-
-function buildTrade(ticker: string, _i: number): ParsedCsvTrade {
-  return {
-    trade_date: "2025-02-10",
-    trade_type: "BUY",
-    ticker,
-    quantity: 1,
-    price_original: 100,
-    currency_original: "USD",
-    commission_original: 0,
-    fx_rate_to_usd: 1,
-  };
-}
-
-interface CallRecord {
-  method: string;
-  args: unknown[];
-  table: string;
-}
-
-interface SupabaseMockOptions {
-  importRecord: Record<string, unknown> | null;
-  validRows: Array<Record<string, unknown>>;
-  finalizedCount?: number;
-  failTradeBatch?: number;
-}
-
-function buildSupabaseMock(opts: SupabaseMockOptions) {
-  const calls: CallRecord[] = [];
-  const insertCalls: Array<{ table: string; payload: unknown[] }> = [];
-  let tradeBatches = 0;
-  const rpc = vi.fn(async (_name: string, { p_items }: { p_items: ReferenceItem[] }) => ({
-    error: null as { code: string; message?: string } | null,
-    data: p_items.map(({ key, decision }) => ({ key, status: "resolved", asset_id: decision?.kind === "existing" ? decision.asset_id : ALT_ASSET_ID })),
-  }));
-
-  const from = (table: string) => {
-    const chain: Record<string, unknown> = {};
-    const methods = ["select", "eq", "is", "in", "gte", "lte", "order", "update"];
-    for (const m of methods) {
-      chain[m] = vi.fn((...args: unknown[]) => {
-        calls.push({ method: m, args, table });
-        return chain;
-      });
-    }
-    chain.single = vi.fn(() => {
-      calls.push({ method: "single", args: [], table });
-      if (table === "csv_imports") {
-        return Promise.resolve({ data: opts.importRecord, error: null });
-      }
-      return Promise.resolve({ data: null, error: null });
-    });
-    chain.insert = vi.fn((payload: unknown) => {
-      calls.push({ method: "insert", args: [payload], table });
-      insertCalls.push({ table, payload: Array.isArray(payload) ? payload : [payload] });
-      if (table === "trades" && ++tradeBatches === opts.failTradeBatch) return Promise.resolve({ error: { message: "lote rechazado" } });
-      return Promise.resolve({ data: null, error: null });
-    });
-    Object.defineProperty(chain, "then", {
-      value: (resolve: (value: unknown) => unknown) => {
-        if (table === "csv_import_rows") {
-          return resolve({ data: opts.validRows, error: null });
-        }
-        if (table === "csv_imports") {
-          return resolve({ data: null, error: null, count: opts.finalizedCount ?? 1 });
-        }
-        return resolve({ data: [], error: null });
-      },
-    });
-    return chain;
-  };
-
-  return { from, calls, insertCalls, rpc };
-}
-
-function buildRequest(body: unknown): NextRequest {
-  return new NextRequest("http://localhost/api/v1/imports/csv/commit", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}
-
-const PORTFOLIO = {
-  portfolioId: PORTFOLIO_ID,
-  role: "OWNER" as const,
-  portfolio: { id: PORTFOLIO_ID, name: "Mi portafolio", base_currency: "USD" as const },
+const existing = { kind: "existing", asset_id: assetId };
+const create = { kind: "new", exchange: "BVC", currency: "COP", asset_type: "STOCK" };
+const buy = {
+  ticker: "ALFA", trade_date: "2025-02-10", trade_type: "BUY", quantity: 1,
+  price_original: 100, currency_original: "USD", commission_original: 0, fx_rate_to_usd: 1,
 };
+const fee = { ...buy, trade_type: "FEE", quantity: 0, price_original: 0, commission_original: 2 };
+const invalid = [
+  { ...fee, quantity: 1 }, { ...buy, quantity: 0 }, { ...buy, quantity: 1e-9 },
+  { ...buy, trade_type: "OTHER" }, { trade_type: "FEE", ticker: "ALFA" },
+  { ...fee, quantity: "0" }, null, { ...fee, quantity: null },
+];
+
+function snapshot(parsedRows: unknown[], status = "PREVIEWED") {
+  const rows = parsedRows.map((parsed_data_json, index) => ({
+    id: rowId(index + 1), import_id: importId, raw_data_json: {}, row_number: index + 1,
+    validation_status: "VALID", validation_error: null, parsed_data_json,
+  }));
+  rpc.mockResolvedValueOnce({ error: null, data: { rows, revision, import: {
+    id: importId, broker_id: "33333333-3333-4333-8333-333333333333", file_name: "legado.csv",
+    portfolio_id: portfolioId, status, created_at: "2025-02-10T00:00:00Z",
+    total_rows: rows.length, valid_rows: rows.length, invalid_rows: 0, brokers: { name: "XTB", code: "XTB" },
+  } } });
+}
+
+function confirm(choices: Record<string, unknown> = {}, id = importId) {
+  return POST(new NextRequest("http://localhost/api/v1/imports/csv/commit", {
+    method: "POST", body: JSON.stringify({ import_id: id, asset_references: choices }),
+  }));
+}
 
 describe("POST /api/v1/imports/csv/commit", () => {
-  let supabaseMock: ReturnType<typeof buildSupabaseMock>;
-  let supabase: SupabaseClient;
-
   beforeEach(() => {
-    requireApiUserWithPortfolioMock.mockReset();
-    revalidatePathMock.mockReset();
-    revalidateTagMock.mockReset();
-    supabaseMock = buildSupabaseMock({
-      importRecord: { id: IMPORT_ID, broker_id: BROKER_ID, status: "PREVIEWED" },
-      validRows: [],
-    });
-    supabase = supabaseMock as unknown as SupabaseClient;
-    requireApiUserWithPortfolioMock.mockResolvedValue({
-      user: { id: "u1" } as never,
-      supabase,
-      portfolio: PORTFOLIO,
-      response: null,
-    });
+    vi.clearAllMocks();
+    rpc.mockReset();
+    requirePortfolio.mockResolvedValue({ supabase: { rpc }, portfolio: { portfolioId } });
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it("envía FEE cero y compra como procesables, con un descarte explícito por candidata ilegible", async () => {
+    snapshot([fee, buy, ...invalid]);
+    const result = { import_id: importId, status: "COMMITTED", imported: 2, errors: ["Resultado duradero de la RPC"] };
+    rpc.mockResolvedValueOnce({ data: { ...result, internal: true }, error: null });
+    const assetReferences = Object.fromEntries([fee, buy, ...invalid].map((_, index) => [rowId(index + 1), index < 2 ? existing : create]));
+
+    const response = await confirm(assetReferences);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(result);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenLastCalledWith("confirm_csv_import", {
+      p_portfolio_id: portfolioId, p_import_id: importId,
+      p_candidates: { revision, rows: [
+        { id: rowId(1), ready: true },
+        { id: rowId(2), ready: true },
+        ...invalid.map((_, index) => ({ id: rowId(index + 3), error: expect.any(String) })),
+      ] },
+      p_asset_batches: [[{ key: "1", ticker: "ALFA", decision: existing, row_ids: [rowId(1), rowId(2)] }]],
+    });
+    expect(requirePortfolio).toHaveBeenCalledWith(undefined, { writeAccess: true, request: expect.any(NextRequest) });
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/avanzado");
+    expect(revalidateTag).toHaveBeenCalledWith("market-prices", "max");
   });
 
-  describe("commit_revalida_candidatas_antes_del_catalogo", () => {
-    const fee = { ...buildTrade("ACME", 0), trade_type: "FEE", quantity: 0, price_original: 0, commission_original: 2 };
-    const buy = buildTrade("ACME", 1);
-    const discarded = [
-      { ...fee, quantity: 1 }, { ...buy, quantity: 0 }, { ...buy, quantity: 1e-9 },
-      { ...buy, trade_type: "OTHER" }, { trade_type: "FEE", ticker: "ACME" },
-      { ...fee, quantity: "0" }, null, { ...fee, quantity: null },
-    ];
-
-    function withRows(payloads: unknown[]) {
-      const rows = payloads.map((parsed_data_json, index) => ({
-        id: rowId(index), row_number: 10 + index, parsed_data_json,
-      }));
-      const record = { id: IMPORT_ID, broker_id: BROKER_ID, status: "PREVIEWED" };
-      const db = buildSupabaseMock({ importRecord: record, validRows: rows });
-      requireApiUserWithPortfolioMock.mockResolvedValue({ user: { id: "u1" }, supabase: db, portfolio: PORTFOLIO, response: null });
-      return { db, rows, record };
-    }
-
-    it.each([false, true])("guarda un lote de FEE cero y compra, ignorando decisiones de descartadas (%s)", async (mixed) => {
-      const { db, rows, record } = withRows(mixed ? [fee, buy, ...discarded] : [fee, buy]);
-      const before = structuredClone(rows);
-      const asset_references = {
-        ...choices(2),
-        ...(mixed ? Object.fromEntries(rows.slice(2).map(({ id }) => [id, { kind: "new", exchange: "NYSE", currency: "USD", asset_type: "STOCK" }])) : {}),
-      };
-      const response = await POST(buildRequest({ import_id: IMPORT_ID, asset_references }));
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ import_id: IMPORT_ID, status: "COMMITTED", imported: 2,
-        errors: mixed ? discarded.map((_, i) => expect.stringMatching(`^Fila ${12 + i}:`)) : [],
-      });
-      expect(db.rpc.mock.calls.flatMap(([, { p_items }]) => p_items.flatMap(({ row_ids }) => row_ids))).toEqual([rowId(0), rowId(1)]);
-      expect(db.insertCalls.filter(({ table }) => table === "trades")).toMatchObject([{ payload: [
-        { quantity: 0, trade_type: "FEE", commission_usd: 2, total_invested_usd: 2 },
-        { quantity: 1, trade_type: "BUY", total_invested_usd: 100 },
-      ] }]);
-      expect(rows).toEqual(before);
-      expect(db.calls.filter(({ table }) => table === "csv_import_rows").map(({ method }) => method)).toEqual(["select", "eq", "eq", "eq"]);
-      expect(db.calls).toContainEqual(expect.objectContaining({ table: "csv_imports", method: "update", args: [{ status: "COMMITTED" }, { count: "exact" }] }));
-      record.status = "COMMITTED";
-      const repeated = await POST(buildRequest({ import_id: IMPORT_ID, asset_references }));
-      expect(repeated.status).toBe(409);
-      expect(db.rpc).toHaveBeenCalledTimes(1);
-    });
-
-    it("marca FAILED con error por fila y sin catálogo ni trades si todas fallan", async () => {
-      const { db, rows } = withRows(discarded);
-      const response = await POST(buildRequest({ import_id: IMPORT_ID, asset_references: choices(rows.length) }));
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ import_id: IMPORT_ID, status: "FAILED", imported: 0,
-        errors: rows.map(({ row_number }) => expect.stringMatching(`^Fila ${row_number}:`)),
-      });
-      expect(db.rpc).not.toHaveBeenCalled();
-      expect(db.insertCalls.map(({ table }) => table)).toEqual(["audit_events"]);
-    });
-
-    it("mantiene 400 sin filas previamente válidas y no acepta decisiones de filas ajenas", async () => {
-      const empty = withRows([]);
-      expect((await POST(buildRequest({ import_id: IMPORT_ID }))).status).toBe(400);
-      expect(empty.db.rpc).not.toHaveBeenCalled();
-      const { db } = withRows([fee]);
-      expect((await POST(buildRequest({ import_id: IMPORT_ID, asset_references: choices(2) }))).status).toBe(400);
-      expect(db.rpc).not.toHaveBeenCalled();
-      expect(db.calls).toContainEqual({ table: "csv_import_rows", method: "eq", args: ["validation_status", "VALID"] });
-    });
-  });
-
-  it("splits large imports into batches of 500 when inserting trades", async () => {
-    const rows = Array.from({ length: 600 }, (_, i) => ({
-      id: rowId(i),
-      row_number: i + 1,
-      validation_status: "VALID",
-      parsed_data_json: buildTrade("AAPL", i),
+  it("reporta FAILED sin llamadas al catálogo cuando se descartan todas las candidatas", async () => {
+    snapshot([buy]);
+    const result = { import_id: importId, status: "FAILED", imported: 0, errors: ["Fila 1: falta decisión"] };
+    rpc.mockResolvedValueOnce({ error: null, data: result });
+    const response = await confirm();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(result);
+    expect(rpc).toHaveBeenLastCalledWith("confirm_csv_import", expect.objectContaining({
+      p_asset_batches: [], p_candidates: { revision, rows: [{ id: rowId(1), error: expect.any(String) }] },
     }));
-    supabaseMock = buildSupabaseMock({
-      importRecord: { id: IMPORT_ID, broker_id: BROKER_ID, status: "PREVIEWED" },
-      validRows: rows,
-    });
-    supabase = supabaseMock as unknown as SupabaseClient;
-    requireApiUserWithPortfolioMock.mockResolvedValue({
-      user: { id: "u1" } as never,
-      supabase,
-      portfolio: PORTFOLIO,
-      response: null,
-    });
-
-    const response = await POST(buildRequest({ import_id: IMPORT_ID, asset_references: choices(600) }));
-
-    expect(response.status).toBe(200);
-    const tradeInserts = supabaseMock.insertCalls.filter((c) => c.table === "trades");
-    expect(tradeInserts).toHaveLength(2);
-    expect(tradeInserts[0].payload).toHaveLength(500);
-    expect(tradeInserts[1].payload).toHaveLength(100);
-    const body = await response.json();
-    expect(body.imported).toBe(600);
-    expect(body.status).toBe("COMMITTED");
-    expect(supabaseMock.rpc.mock.calls.map(([, args]) => args.p_items[0].row_ids?.length)).toEqual([500, 100]);
-    expect(supabaseMock.calls.some(({ table }) => table === "assets")).toBe(false);
   });
 
-  it("no informa éxito ni audita una confirmación cuando la actualización no encontró el padre activo", async () => {
-    const db = buildSupabaseMock({
-      importRecord: { id: IMPORT_ID, broker_id: BROKER_ID, status: "PREVIEWED" },
-      validRows: [{ id: rowId(0), row_number: 1, parsed_data_json: buildTrade("AAPL", 0) }],
-      finalizedCount: 0,
-    });
-    requireApiUserWithPortfolioMock.mockResolvedValue({
-      user: { id: "u1" }, supabase: db, portfolio: PORTFOLIO, response: null,
-    });
-
-    const response = await POST(buildRequest({ import_id: IMPORT_ID, asset_references: choices(1) }));
-
-    expect(response.status).toBe(500);
-    expect(db.calls.filter(({ table, method }) => table === "csv_imports" && method === "eq")
-      .map(({ args }) => args)).toEqual([
-      ["id", IMPORT_ID], ["portfolio_id", PORTFOLIO_ID],
-      ["id", IMPORT_ID], ["portfolio_id", PORTFOLIO_ID],
-    ]);
-    expect(db.insertCalls.some(({ table }) => table === "audit_events")).toBe(false);
-    expect(revalidatePathMock).not.toHaveBeenCalled();
+  it("rechaza decisiones ajenas a la importación", async () => {
+    snapshot([buy]);
+    expect((await confirm({ [rowId(99)]: existing })).status).toBe(400);
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
 
-  it("uses a single batch when trades fit under the 500 limit", async () => {
-    const rows = Array.from({ length: 50 }, (_, i) => ({
-      id: rowId(i),
-      row_number: i + 1,
-      validation_status: "VALID",
-      parsed_data_json: buildTrade("AAPL", i),
-    }));
-    supabaseMock = buildSupabaseMock({
-      importRecord: { id: IMPORT_ID, broker_id: BROKER_ID, status: "PREVIEWED" },
-      validRows: rows,
-    });
-    supabase = supabaseMock as unknown as SupabaseClient;
-    requireApiUserWithPortfolioMock.mockResolvedValue({
-      user: { id: "u1" } as never,
-      supabase,
-      portfolio: PORTFOLIO,
-      response: null,
-    });
-
-    const response = await POST(buildRequest({ import_id: IMPORT_ID, asset_references: choices(50) }));
-    expect(response.status).toBe(200);
-    const tradeInserts = supabaseMock.insertCalls.filter((c) => c.table === "trades");
-    expect(tradeInserts).toHaveLength(1);
-    expect(tradeInserts[0].payload).toHaveLength(50);
-    expect(revalidatePathMock).toHaveBeenCalledWith("/");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/avanzado");
-    expect(revalidateTagMock).toHaveBeenCalledWith("market-prices", "max");
+  it("mantiene el 400 sin válidas y comprueba el legado bajo bloqueo", async () => {
+    snapshot([]);
+    rpc.mockResolvedValueOnce({ error: { code: "CI005" }, data: null });
+    const response = await confirm();
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { message: expect.stringContaining("No hay filas válidas") } });
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 
-  it("mantiene los UUID por mercado y omite solo las filas ambiguas", async () => {
-    const db = buildSupabaseMock({
-      importRecord: { id: IMPORT_ID, broker_id: BROKER_ID, status: "PREVIEWED" },
-      validRows: Array.from({ length: 3 }, (_, i) => ({ id: rowId(i), row_number: i + 1, parsed_data_json: buildTrade("ALFA", i) })),
-    });
-    requireApiUserWithPortfolioMock.mockResolvedValue({ user: { id: "u1" }, supabase: db, portfolio: PORTFOLIO, response: null });
-    const response = await POST(buildRequest({ import_id: IMPORT_ID, asset_references: {
-      [rowId(0)]: { kind: "existing", asset_id: ASSET_ID },
-      [rowId(1)]: { kind: "new", exchange: "BVC", currency: "COP", asset_type: "STOCK" },
-    } }));
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ import_id: IMPORT_ID, status: "COMMITTED", imported: 2, errors: [expect.stringMatching(/^Fila 3:/)] });
-    expect(db.insertCalls.find(({ table }) => table === "trades")?.payload).toEqual([
-      expect.objectContaining({ asset_id: ASSET_ID, portfolio_id: PORTFOLIO_ID }),
-      expect.objectContaining({ asset_id: ALT_ASSET_ID, portfolio_id: PORTFOLIO_ID }),
+  it("conserva las referencias por mercado para las filas del mismo ticker", async () => {
+    snapshot([buy, buy, buy]);
+    rpc.mockResolvedValueOnce({ error: null, data: {
+      import_id: importId, status: "COMMITTED", imported: 2, errors: ["Fila 3: falta decisión"],
+    } });
+    const response = await confirm({ [rowId(1)]: existing, [rowId(2)]: create });
+    expect(await response.json()).toMatchObject({ status: "COMMITTED", imported: 2, errors: [expect.stringMatching(/^Fila 3:/)] });
+    const [batch] = rpc.mock.calls[1][1].p_asset_batches as ReferenceItem[][];
+    expect(batch).toMatchObject([
+      { decision: existing, row_ids: [rowId(1)] }, { decision: create, row_ids: [rowId(2)] },
     ]);
   });
 
-  it.each([["42501", 403], ["XX000", 500]] as const)("no escribe trades si falla el resolver (%s)", async (code, status) => {
-    const db = buildSupabaseMock({
-      importRecord: { id: IMPORT_ID, broker_id: BROKER_ID, status: "PREVIEWED" },
-      validRows: [{ id: rowId(0), row_number: 1, parsed_data_json: buildTrade("ALFA", 0) }],
-    });
-    db.rpc.mockResolvedValue({ data: [], error: { code, message: "detalle interno" } });
-    requireApiUserWithPortfolioMock.mockResolvedValue({ user: { id: "u1" }, supabase: db, portfolio: PORTFOLIO, response: null });
-    const response = await POST(buildRequest({ import_id: IMPORT_ID, asset_references: choices(1) }));
-    expect(response.status).toBe(status);
-    expect(await response.text()).not.toContain("detalle interno");
-    expect(db.insertCalls).toEqual([]);
+  it.each([["COMMITTED", 409], ["FAILED", 400]] as const)("no vuelve a escribir un import en %s", async (status, code) => {
+    snapshot([buy], status);
+    expect((await confirm()).status).toBe(code);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it.each([0, 501])("conserva el resultado completado para %s decisiones", async (count) => {
-    const db = buildSupabaseMock({
-      importRecord: { id: IMPORT_ID, broker_id: BROKER_ID, status: "PREVIEWED" },
-      validRows: Array.from({ length: count || 1 }, (_, i) => ({ id: rowId(i), row_number: i + 1, parsed_data_json: buildTrade("ALFA", i) })),
-      failTradeBatch: 2,
-    });
-    requireApiUserWithPortfolioMock.mockResolvedValue({ user: { id: "u1" }, supabase: db, portfolio: PORTFOLIO, response: null });
-    const response = await POST(buildRequest({ import_id: IMPORT_ID, asset_references: choices(count) }));
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ import_id: IMPORT_ID, status: count ? "COMMITTED" : "FAILED",
-      imported: count ? 500 : 0, errors: [expect.stringMatching(count ? /^Lotes 501-501:/ : /^Fila 1:/)] });
+  it.each([["CI003", "CSV_IMPORT_COMMITTED"], ["CI002", "CSV_IMPORT_RECONCILIATION"]])(
+    "da prioridad al conflicto %s al preparar una confirmación con filas incoherentes", async (code, expected) => {
+      rpc.mockImplementationOnce((_name, args) => Promise.resolve({ data: null,
+        error: { code: args.p_for_confirmation ? code : "CI001" } }));
+      const response = await confirm();
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: expected } });
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(revalidateTag).not.toHaveBeenCalled();
+    },
+  );
+
+  it("falla si la respuesta no acredita un cierre coherente", async () => {
+    snapshot([buy]);
+    rpc.mockResolvedValueOnce({ error: null, data: { import_id: importId, status: "COMMITTED", imported: 0, errors: [] } });
+    expect((await confirm({ [rowId(1)]: existing })).status).toBe(500);
+    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
-  it("returns 422 when import_id is not a valid uuid", async () => {
-    const response = await POST(buildRequest({ import_id: "not-a-uuid" }));
+  it("conserva la denegación para el rol de solo lectura", async () => {
+    requirePortfolio.mockResolvedValueOnce({ response: new Response(null, { status: 403 }) });
+    expect((await confirm()).status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("devuelve errores de validación para un identificador inválido", async () => {
+    const response = await confirm({}, "no-es-uuid");
     expect(response.status).toBe(422);
-    const body = await response.json();
-    expect(body.error).toMatch(/validaci/i);
-    expect(supabaseMock.insertCalls.find((c) => c.table === "trades")).toBeUndefined();
-  });
-
-  it("returns 403 when the user has view-only access", async () => {
-    requireApiUserWithPortfolioMock.mockResolvedValue({
-      user: null,
-      supabase: null,
-      portfolio: null,
-      response: new Response(
-        JSON.stringify({
-          error: {
-            code: "FORBIDDEN",
-            message: "Tu rol es de solo lectura — no puedes crear ni editar operaciones.",
-          },
-        }),
-        { status: 403, headers: { "content-type": "application/json" } },
-      ),
-    });
-
-    const response = await POST(buildRequest({ import_id: IMPORT_ID }));
-    expect(response.status).toBe(403);
-    expect(supabaseMock.insertCalls.find((c) => c.table === "trades")).toBeUndefined();
-  });
-
-  it("returns 409 when the import has already been committed", async () => {
-    supabaseMock = buildSupabaseMock({
-      importRecord: { id: IMPORT_ID, broker_id: BROKER_ID, status: "COMMITTED" },
-      validRows: [],
-    });
-    supabase = supabaseMock as unknown as SupabaseClient;
-    requireApiUserWithPortfolioMock.mockResolvedValue({
-      user: { id: "u1" } as never,
-      supabase,
-      portfolio: PORTFOLIO,
-      response: null,
-    });
-
-    const response = await POST(buildRequest({ import_id: IMPORT_ID }));
-    expect(response.status).toBe(409);
-    const body = await response.json();
-    expect(body.error).toMatch(/ya fue confirmada/);
+    expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

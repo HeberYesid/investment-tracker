@@ -130,7 +130,75 @@ const fixture = createServer(async (req, res) => {
         return asset ? { key, status: "resolved", asset_id: asset.id } : { key, status: "needs_disambiguation" };
       }));
     }
-    if (call === "/rest/v1/rpc/get_latest_market_prices") return send([]);
+    if (call === "/rest/v1/rpc/read_dashboard_trades") {
+      const id = body.p_portfolio_id;
+      if (!owns(id) && !(id === demo && req.headers.authorization === "Bearer synthetic-demo")) return deny();
+      const rows = trades.filter((row) => row.portfolio_id === id && row.deleted_at === null)
+        .map((row) => ({ ...row, quantity: String(row.quantity), price_usd: String(row.price_usd),
+          commission_usd: String(row.commission_usd), total_invested_usd: String(row.total_invested_usd),
+          assets: { yahoo_symbol: null, ...row.assets } }));
+      return send({ count: rows.length, rows });
+    }
+    if (["/rest/v1/rpc/read_dashboard_latest_prices", "/rest/v1/rpc/read_dashboard_price_history"].includes(call)) {
+      return send({ count: 0, rows: [] });
+    }
+    if (call === "/rest/v1/rpc/save_csv_import_preview") {
+      const { p_portfolio_id: portfolio, p_broker_id: brokerId, p_file_name: name, p_rows: preview } = body;
+      if (!editor(portfolio)) return deny();
+      const valid = preview.filter(({ validation_status }) => validation_status === "VALID").length;
+      const entry = { id: randomUUID(), portfolio_id: portfolio, broker_id: brokerId, file_name: name,
+        status: "PREVIEWED", total_rows: preview.length, valid_rows: valid, invalid_rows: preview.length - valid,
+        created_at: now, brokers: summary };
+      imports.push(entry);
+      rows.push(...preview.map((row) => ({ ...row, import_id: entry.id })));
+      return send(entry);
+    }
+    if (call === "/rest/v1/rpc/read_csv_import_rows") {
+      const { p_portfolio_id: portfolio, p_import_id: importId } = body;
+      const entry = imports.find((row) => row.id === importId && row.portfolio_id === portfolio && owns(portfolio));
+      return send(entry ? { import: entry, rows: rows.filter((row) => row.import_id === importId), revision: "a".repeat(64) } : null);
+    }
+    if (call === "/rest/v1/rpc/confirm_csv_import") {
+      const { p_portfolio_id: portfolio, p_import_id: importId, p_candidates: candidates, p_asset_batches: batches } = body;
+      if (!editor(portfolio)) return deny();
+      const entry = imports.find((row) => row.id === importId && row.portfolio_id === portfolio);
+      if (!entry) return send({ code: "P0002" }, 400);
+      if (entry.status === "COMMITTED") return send({ code: "CI003" }, 400);
+      const assetIds = new Map();
+      for (const items of batches) {
+        catalogCalls.push({ portfolio, source: "CSV", items });
+        for (const { ticker, decision, row_ids: rowIds } of items) {
+          let asset = references.find((ref) => ref.id === decision.asset_id && ref.ticker === ticker);
+          if (decision.kind === "new") {
+            const { kind: _kind, ...identity } = decision;
+            asset = { id: randomUUID(), ticker, name: ticker, ...identity, sector: null, country: null, requires_verified_quote_symbol: true };
+            references.push(asset);
+          }
+          if (asset) for (const id of rowIds) assetIds.set(id, asset.id);
+        }
+      }
+      let imported = 0;
+      const errors = [];
+      for (const candidate of candidates.rows) {
+        const row = rows.find(({ id, import_id }) => id === candidate.id && import_id === importId);
+        const assetId = assetIds.get(row.id);
+        if (!assetId || candidate.error) {
+          errors.push(`Fila ${row.row_number}: ${candidate.error ?? "Referencia faltante."}`);
+          continue;
+        }
+        const { price_original, commission_original, fx_rate_to_usd, quantity } = row.parsed_data_json;
+        const price_usd = price_original * fx_rate_to_usd;
+        const commission_usd = commission_original * fx_rate_to_usd;
+        addTrade({ ...row.parsed_data_json, price_usd, commission_usd, total_invested_usd: quantity * price_usd + commission_usd,
+          asset_id: assetId, broker_id: entry.broker_id,
+          portfolio_id: portfolio, source: "CSV", source_file_id: importId });
+        imported++;
+      }
+      entry.status = imported ? "COMMITTED" : "FAILED";
+      auditEvents.push({ actor_user_id: auth.account.id, portfolio_id: portfolio, entity_type: "csv_import",
+        entity_id: importId, action: "IMPORT", after_json: { import_id: importId, imported_count: imported } });
+      return send({ import_id: importId, status: entry.status, imported, errors });
+    }
     if (call === "/rest/v1/eligible_market_prices" && req.method === "GET" && req.headers.authorization === "Bearer synthetic-demo") return send([]);
     if (call === "/rest/v1/market_prices") {
       if (eq("asset_id") === benchmark.id && eq("source") === "BENCHMARK_HISTORY") {
