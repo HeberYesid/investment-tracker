@@ -13,6 +13,7 @@ const pilot = new Map([
 const emailPassword = new Map([
   ["email-password-sign-in.spec.ts", new Set([
     "entra con contraseña y el servidor y API ven la cuenta",
+    "crea una cuenta con contraseña y conserva sus credenciales al repetir el registro",
     "el enlace mágico conserva el registro y acceso existentes",
     "la recuperación de un correo inexistente no crea una cuenta",
     "el correo vuelve al callback de recuperación y la Site URL conserva solo el flujo ordinario",

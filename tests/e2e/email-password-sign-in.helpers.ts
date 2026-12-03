@@ -151,7 +151,8 @@ async function messages(settings: Settings, email: string) {
   return (messages ?? []).filter(({ To }) => To.some(({ Address }) => Address === email));
 }
 
-async function receiveLink(page: Page, settings: Settings, email: string, flow: "magic" | "recovery", send: () => Promise<void>) {
+async function receiveLink(page: Page, settings: Settings, email: string, flow: "magic" | "recovery" | "signup", send: () => Promise<void>) {
+  const linkTypes = flow === "magic" ? ["signup", "magiclink"] : [flow];
   const previous = new Set((await messages(settings, email)).map(({ ID }) => ID));
   await send();
   let link: URL | undefined;
@@ -171,8 +172,7 @@ async function receiveLink(page: Page, settings: Settings, email: string, flow: 
       if (verify.origin !== settings.api || verify.pathname !== "/auth/v1/verify") {
         throw new Error("El enlace de Mailpit apunta fuera de Auth efímero.");
       }
-      const type = verify.searchParams.get("type");
-      if (flow === "recovery" ? type !== "recovery" : type !== "signup" && type !== "magiclink") continue;
+      if (!linkTypes.some((type) => verify.searchParams.get("type") === type)) continue;
       const target = verify.searchParams.get("redirect_to") ?? "";
       if (!URL.canParse(target)) throw new Error("El correo no indica una redirección válida.");
       const callback = new URL(target);
@@ -230,6 +230,10 @@ export async function magicSignIn(page: Page, settings: Settings, email: string,
   const callback = await verifyMailLink(await magicMail(page, settings, email, next));
   expect(callback.searchParams.has("code")).toBe(true);
   await visitCallback(page, callback);
+}
+
+export function signupMail(page: Page, settings: Settings, email: string, submit: () => Promise<void>) {
+  return receiveLink(page, settings, email, "signup", submit);
 }
 
 export function watchPost(page: Page, path: string) {

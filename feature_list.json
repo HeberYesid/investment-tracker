@@ -270,6 +270,19 @@
       ],
       "sdd": true,
       "status": "done"
+    },
+    {
+      "id": 24,
+      "name": "email-password-signup",
+      "title": "Registro con correo y contraseña",
+      "description": "Añadir una segunda forma de alta que respete la confirmación de correo y la política de Supabase Auth.",
+      "acceptance": [
+        "Crear cuenta desde /login con un formulario usable en móvil y con teclado (R1)",
+        "Confirmación según la política vigente y destino interno seguro (R2)",
+        "El alta repetida conserva la contraseña anterior y los métodos existentes siguen disponibles (R3–R4)"
+      ],
+      "sdd": true,
+      "status": "done"
     }
   ]
 }
