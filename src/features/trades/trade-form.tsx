@@ -7,6 +7,7 @@ import { useForm, useWatch, type Control } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { getTradeLabels } from "@/lib/i18n/trades";
 import { BROKER_SEEDS } from "@/lib/reference/brokers";
 import { TRADE_TYPES, SUPPORTED_CURRENCIES, TradeQuantityInput, hasValidTradeFx, isCopToUsdRate, normalizeTradeFx } from "@/lib/validations/trades";
@@ -97,6 +98,7 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
   });
   const tickerValue = useWatch({ control, name: "ticker" });
   const tradeType = useWatch({ control, name: "trade_type" });
+  const tradeDate = useWatch({ control, name: "trade_date" });
   const quantityHintId = useId();
   const quantityMessage = errors.quantity?.message ?? (tradeType === "FEE" ? labels.feeQuantityZero : undefined);
   const tickerField = register("ticker");
@@ -139,9 +141,9 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
         <label htmlFor="trade_date" className={labelClass}>
           {labels.tradeDate}
         </label>
-        <input
+        <DateInput
           id="trade_date"
-          type="date"
+          date={tradeDate}
           {...register("trade_date")}
           className={inputClass}
         />

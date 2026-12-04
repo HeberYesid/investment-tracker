@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { AlertTriangle, Check, CheckCircle, ChevronRight, FileText, Loader2, Upload, XCircle } from "lucide-react";
-
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { getImportLabels } from "@/lib/i18n/imports";
 import { BROKER_SEEDS, type BrokerCode } from "@/lib/reference/brokers";
 import { errors } from "@/lib/i18n/errors";
@@ -466,9 +466,9 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
               >
                 {labels.purchaseDate}
               </label>
-              <input
+              <DateInput
                 id="purchase_date"
-                type="date"
+                date={state.purchaseDate}
                 value={state.purchaseDate}
                 onChange={(e) =>
                   setState({ ...state, purchaseDate: e.target.value })

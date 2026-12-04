@@ -12,6 +12,7 @@
 - Ronda 1: Sol **8,1/10**, Astra **8,3/10** y Terra **8,2/10**, sobre las mismas 27 capturas reales con datos sintéticos. Señalaron importes partidos en Operaciones móvil, alcance poco visible del rango, densidad en Análisis avanzado móvil y estados ambiguos de Importar. Axe no reportó infracciones en los estados medidos.
 - Ronda 2: Sol **8,9/10**, Astra **9,1/10** y Terra **8,5/10**, sobre las mismas 27 capturas de esta versión. Se resolvieron los problemas de composición móvil. Los tres pidieron aclarar qué operaciones oculta el filtro y quitar «CSV» del título de una pantalla que también admite Excel.
 - Para la ronda 3 se aclararon ambos textos, se unificó la notación USD en las cifras del panel y se compactó el rango en escritorio. El aspecto de los campos de fecha nativos depende del navegador.
+- Ronda 3: Sol **9,8/10**, Terra **10,0/10**; Astra llegó a su límite de uso antes de emitir una nota. Las 27 capturas de esta versión pasaron la comprobación con axe. Sol pidió una presentación de fecha coherente en español. La ronda 4 muestra `dd/mm/aaaa` en reposo y conserva el campo nativo al enfocar o abrir el calendario.
 - Pendiente: aplicar y verificar los hallazgos del consejo, volver a capturar, ejecutar el cierre técnico y presentar el conjunto final en el PR. El E2E con Supabase desechable se verifica en GitHub Actions porque Docker Desktop no tiene el motor Linux activo en esta máquina. La aprobación visual final corresponde a la persona solicitante.
 
 ## Trazabilidad

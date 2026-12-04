@@ -5,6 +5,14 @@ const shortDate = new Intl.DateTimeFormat("es-CO", { timeZone: zone, day: "numer
 const relativeDay = new Intl.RelativeTimeFormat("es-CO", { numeric: "auto" });
 const civilLong = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
 const civilShort = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", month: "short", year: "2-digit" });
+const civilNumeric = new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
+
+export const dateInputStrings = { placeholder: "dd/mm/aaaa" } as const;
+
+export function formatNumericCivilDate(value: string): string {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? civilNumeric.format(time) : "";
+}
 
 export function formatCivilDateEs(value: unknown, short = false): string {
   if (typeof value !== "string") return "";

@@ -99,7 +99,16 @@ test("gráficas con una cartera sintética en Chromium", { timeout: 170_000 }, a
     const originalMonthly = await monthly.innerText();
     const lastMonth = new Date();
     const lastClose = new Date(Date.UTC(lastMonth.getUTCFullYear(), lastMonth.getUTCMonth(), 0)).toISOString().slice(0, 10);
-    await page.getByLabel("Hasta", { exact: true }).fill(lastClose);
+    const until = page.getByLabel("Hasta", { exact: true });
+    const datePresentation = until.locator("..").locator("span[aria-hidden=true]");
+    await expect(datePresentation).toHaveText("dd/mm/aaaa");
+    await until.focus();
+    await expect(datePresentation).toBeHidden();
+    await expect(until).toBeFocused();
+    await until.fill(lastClose);
+    await until.blur();
+    await expect(datePresentation).toBeVisible();
+    await expect(datePresentation).toHaveText(lastClose.split("-").reverse().join("/"));
     await expect(page).toHaveURL(new RegExp(`to=${lastClose}`));
     await expect(period).not.toHaveText(originalPeriod);
     await expect(evolution.getByText(/corte parcial/)).toHaveCount(0);

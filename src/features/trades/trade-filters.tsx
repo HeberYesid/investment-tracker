@@ -3,6 +3,7 @@
 import { ChevronDown, ChevronUp, ListFilter } from "lucide-react";
 import { useState } from "react";
 
+import { DateInput } from "@/components/ui/date-input";
 import { getTradeLabels } from "@/lib/i18n/trades";
 import { BROKER_SEEDS } from "@/lib/reference/brokers";
 import {
@@ -141,9 +142,9 @@ export function TradeFilters({
               >
                 Desde
               </label>
-              <input
+              <DateInput
                 id="filter-date-from"
-                type="date"
+                date={filters.date_from ?? ""}
                 value={filters.date_from ?? ""}
                 onChange={(e) =>
                   onFilterChange({
@@ -160,9 +161,9 @@ export function TradeFilters({
               >
                 Hasta
               </label>
-              <input
+              <DateInput
                 id="filter-date-to"
-                type="date"
+                date={filters.date_to ?? ""}
                 value={filters.date_to ?? ""}
                 onChange={(e) =>
                   onFilterChange({

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 
 import { DashboardView, type DashboardViewPayload } from "./dashboard-view";
@@ -12,8 +13,8 @@ import { useDashboardData } from "./use-dashboard-data";
 import { useDateFilters } from "./use-date-filters";
 
 const labels = getDashboardLabels();
-const dateLabelClass = "min-w-0 text-sm font-medium text-text-secondary sm:flex sm:items-center sm:gap-2";
-const dateInputClass = "mt-1 block h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:scheme-dark sm:mt-0 sm:w-auto";
+const dateFieldClass = "min-w-0 text-sm font-medium text-text-secondary sm:flex sm:items-center sm:gap-2";
+const dateInputClass = "block h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:scheme-dark";
 
 function DateFilterBar({
   from,
@@ -29,28 +30,30 @@ function DateFilterBar({
       <legend className="mb-2 text-sm font-semibold text-text-primary xl:float-left xl:mr-4 xl:mb-0 xl:pt-3">{labels.rangeTitle}</legend>
       <div className="flex min-w-0 flex-wrap items-end gap-2">
         <div className="grid min-w-0 basis-full grid-cols-2 gap-2 sm:flex sm:basis-auto">
-          <label className={dateLabelClass}>
-            {labels.rangeFrom}
-            <input
-              type="date"
+          <div className={dateFieldClass}>
+            <label htmlFor="dashboard-from">{labels.rangeFrom}</label>
+            <DateInput
+              id="dashboard-from"
               name="from"
-              lang="es-CO"
+              date={from}
               value={from}
               onChange={(e) => onApply(e.target.value, to)}
+              wrapperClassName="mt-1 sm:mt-0 sm:w-37"
               className={dateInputClass}
             />
-          </label>
-          <label className={dateLabelClass}>
-            {labels.rangeTo}
-            <input
-              type="date"
+          </div>
+          <div className={dateFieldClass}>
+            <label htmlFor="dashboard-to">{labels.rangeTo}</label>
+            <DateInput
+              id="dashboard-to"
               name="to"
-              lang="es-CO"
+              date={to}
               value={to}
               onChange={(e) => onApply(from, e.target.value)}
+              wrapperClassName="mt-1 sm:mt-0 sm:w-37"
               className={dateInputClass}
             />
-          </label>
+          </div>
         </div>
         {(from || to) && (
           <Button type="button" variant="secondary" onClick={() => onApply("", "")}>
