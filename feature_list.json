@@ -298,6 +298,20 @@
       ],
       "sdd": true,
       "status": "done"
+    },
+    {
+      "id": 26,
+      "name": "ui-polish",
+      "title": "Revisión y pulido de la UI",
+      "description": "Mejorar la jerarquía visual del panel y la coherencia de las pantallas existentes en escritorio, móvil y ambos temas.",
+      "acceptance": [
+        "Las métricas principales preceden al detalle histórico y preservan sus avisos (R1–R2)",
+        "Las pantallas y controles funcionan en móvil y con teclado (R3–R4)",
+        "Los destinos, filtros, formularios y condiciones de acceso se conservan (R5)",
+        "Las tres revisiones pedidas dan 10/10 al mismo conjunto final y la persona solicitante aprueba la UI"
+      ],
+      "sdd": true,
+      "status": "spec_ready"
     }
   ]
 }
