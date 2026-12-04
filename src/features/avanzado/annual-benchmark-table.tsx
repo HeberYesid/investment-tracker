@@ -18,9 +18,10 @@ export function AnnualBenchmarkTable({ rows }: { rows: readonly AnnualBenchmarkR
   return (
     <section className="app-panel">
       <div role="region" aria-labelledby="annual-benchmark-caption" tabIndex={0} className="rounded-t-2xl">
-        <table role="table" aria-describedby="annual-benchmark-methodology" className="block w-full table-fixed border-separate border-spacing-0 text-sm sm:table">
-          <caption id="annual-benchmark-caption" className="app-panel-title block px-4 py-4 text-left sm:table-caption sm:px-6">
-            {text.title}
+        <table role="table" aria-labelledby="annual-benchmark-caption" aria-describedby="annual-benchmark-scope" className="block w-full table-fixed border-separate border-spacing-0 text-sm sm:table">
+          <caption className="block px-4 py-4 text-left sm:table-caption sm:px-6">
+            <span id="annual-benchmark-caption" className="app-panel-title">{text.title}</span>
+            <span id="annual-benchmark-scope" className="mt-1 block text-sm leading-relaxed text-text-secondary">{text.scope}</span>
           </caption>
           <thead className="sr-only bg-surface-muted sm:not-sr-only sm:table-header-group">
             <tr>
@@ -53,7 +54,7 @@ export function AnnualBenchmarkTable({ rows }: { rows: readonly AnnualBenchmarkR
           </tbody>
         </table>
       </div>
-      <details id="annual-benchmark-methodology" className="border-t border-border-subtle px-4 py-2 sm:px-6">
+      <details className="border-t border-border-subtle px-4 py-2 sm:px-6">
         <summary className="w-fit cursor-pointer rounded py-2 text-sm font-medium text-accent hover:underline">{text.methodologyTitle}</summary>
         <p className="max-w-4xl pb-2 text-sm leading-relaxed text-text-secondary">{text.methodology}</p>
       </details>

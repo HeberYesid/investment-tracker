@@ -12,6 +12,7 @@ export const dashboardLabels = {
     pageTitleAdvanced: "An\u00e1lisis avanzado del portafolio",
     annualBenchmark: {
       title: "Rendimiento anual en USD",
+      scope: "Mi portafolio: rendimiento encadenado entre los cortes indicados, ajustado por compras, ventas y transferencias. Los períodos parciales no se anualizan.",
       year: "Año",
       portfolio: "Mi portafolio",
       sp500: "S&P 500",
@@ -166,7 +167,7 @@ export const dashboardLabels = {
     benchmarkReturnsThrough: "Hasta",
     chartExportError: "No se pudo descargar la gráfica. Inténtalo de nuevo.",
     chartExporting: "Exportando…",
-    chartDownload: "Descargar gráfico",
+    chartDownload: "Descargar PNG",
     benchmarkStaleBadge: "Benchmark desactualizado",
     benchmarkStaleTooltip:
       "La \u00faltima cotizaci\u00f3n del benchmark tiene m\u00e1s de 7 d\u00edas. La comparaci\u00f3n puede no reflejar el valor actual.",

@@ -16,8 +16,10 @@ export const importLabels = {
     purchaseDateHelp: "Se usará para todas las posiciones del portafolio",
     fxRate: "TRM (1 USD a COP)",
     fxRatePlaceholder: "Ej: 3900",
-    fxRateHelp:
-      "Cuántos COP equivalen a 1 USD. Requerido para brókeres colombianos (Trii, eTrading Bancolombia).",
+    fxRateHelpTrii:
+      "Usa la TRM vigente el día de la operación. Se aplica una sola tasa por archivo; si hay tasas distintas, separa el extracto por tasa antes de importar.",
+    fxRateHelpEtrading:
+      "Usa la TRM vigente en la fecha de compra indicada. Se aplicará a todas las posiciones de este archivo.",
     preview: "Vista previa",
     previewFileRequired: "Selecciona un archivo para ver las operaciones antes de importar.",
     previewRequirementsCop: "Selecciona el archivo e ingresa la TRM para revisar las operaciones en COP.",

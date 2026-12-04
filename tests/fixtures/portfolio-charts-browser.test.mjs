@@ -11,7 +11,7 @@ async function verifyPng(page, chart, name) {
   const plot = chart.locator("svg.recharts-surface");
   await expect(plot).toBeVisible();
   const bounds = await plot.boundingBox();
-  await chart.getByRole("button", { name: "Descargar gráfico" }).click();
+  await chart.getByRole("button", { name: "Descargar PNG" }).click();
   const bitmap = await page.waitForFunction((file) => window.chartExports?.[file], `${name}.png`);
   const result = await bitmap.jsonValue();
   assert.ok(!result.error, result.error);

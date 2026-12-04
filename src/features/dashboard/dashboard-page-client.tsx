@@ -26,7 +26,7 @@ function DateFilterBar({
   onApply: (from: string, to: string) => void;
 }) {
   return (
-    <fieldset className="min-w-0">
+    <fieldset className="min-w-0" aria-describedby="dashboard-range-scope">
       <legend className="mb-2 text-sm font-semibold text-text-primary xl:float-left xl:mr-4 xl:mb-0 xl:pt-3">{labels.rangeTitle}</legend>
       <div className="flex min-w-0 flex-wrap items-end gap-2">
         <div className="grid min-w-0 basis-full grid-cols-2 gap-2 sm:flex sm:basis-auto">
@@ -61,7 +61,7 @@ function DateFilterBar({
           </Button>
         )}
       </div>
-      {(from || to) && <p className="mt-2 text-[.8125rem] text-text-secondary">{labels.rangeScope}</p>}
+      <p id="dashboard-range-scope" className="clear-both mt-2 text-[.8125rem] text-text-secondary">{labels.rangeScope}</p>
     </fieldset>
   );
 }

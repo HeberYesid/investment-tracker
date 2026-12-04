@@ -21,11 +21,10 @@ export function ChartExportButton({
       type="button"
       onClick={onExport}
       disabled={exporting}
-      aria-label={exporting ? labels.chartExporting : labels.chartDownload}
       className="gap-2"
     >
       {exporting ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
-      {exporting ? "..." : "PNG"}
+      {exporting ? labels.chartExporting : labels.chartDownload}
     </Button>
   );
 }

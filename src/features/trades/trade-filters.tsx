@@ -17,8 +17,6 @@ const labels = getTradeLabels();
 interface TradeFiltersProps {
   filters: Partial<TradeListQuery>;
   onFilterChange: (filters: Partial<TradeListQuery>) => void;
-  hideSmallTrades: boolean;
-  onHideSmallTradesChange: (value: boolean) => void;
 }
 
 const selectClass =
@@ -27,8 +25,6 @@ const selectClass =
 export function TradeFilters({
   filters,
   onFilterChange,
-  hideSmallTrades,
-  onHideSmallTradesChange,
 }: TradeFiltersProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -174,18 +170,6 @@ export function TradeFilters({
               />
             </div>
           </div>
-
-          <label className="flex cursor-pointer items-center gap-2 pt-1">
-            <input
-              type="checkbox"
-              checked={hideSmallTrades}
-              onChange={(e) => onHideSmallTradesChange(e.target.checked)}
-              className="h-4 w-4 rounded border-border-default bg-surface text-action-primary focus:ring-2 focus:ring-focus-ring"
-            />
-            <span className="text-sm text-text-secondary">
-              Ocultar operaciones menores a USD 1
-            </span>
-          </label>
         </div>
       )}
     </div>

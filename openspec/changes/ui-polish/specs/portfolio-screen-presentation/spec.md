@@ -7,11 +7,11 @@ Facilitar la consulta del valor del portafolio y el uso de los flujos existentes
 ## ADDED Requirements
 
 ### Requirement: El cierre mensual se distingue del rango filtrado
-El sistema SHALL mostrar el resumen del último mes completo como una sección diferenciada de las métricas y la evolución que responden al filtro de fechas.
+El sistema SHALL mostrar el resumen del último mes completo como una sección diferenciada y explicar junto al filtro que el rango solo cambia el gráfico de evolución.
 
 #### Scenario: Cambiar el rango de consulta
 - **WHEN** se modifica el rango del panel en una cartera que muestra un resumen mensual
-- **THEN** las métricas filtradas se actualizan y el resumen mensual mantiene su fecha de corte, sin aparentar que pertenece al rango filtrado
+- **THEN** se actualiza el gráfico y se conservan la valoración actual y la fecha de corte del resumen mensual
 
 ### Requirement: Los avisos permanecen asociados a los datos
 El sistema SHALL mostrar un aviso textual legible junto a las métricas o el gráfico cuando sus cifras sean estimadas, estén desactualizadas o no puedan verificarse.

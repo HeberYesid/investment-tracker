@@ -287,7 +287,9 @@ test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000
     await page.setViewportSize({ width: 320, height: 850 });
     await page.goto(`${origin}/trades`);
     await page.getByText("SINT", { exact: true }).waitFor();
-    await page.getByText("Se ocultan las operaciones de menos de 1 USD en valor absoluto.").waitFor();
+    const includeSmallTrades = page.getByRole("checkbox", { name: "Incluir operaciones de menos de 1 USD" });
+    assert.ok(await includeSmallTrades.isVisible(), "el filtro de importe se puede usar sin abrir Filtros");
+    assert.equal(await includeSmallTrades.isChecked(), false);
     const total = page.getByText("Total (USD)", { exact: true }).first().locator("+ dd");
     assert.ok(await total.evaluate((element) => {
       const range = document.createRange();
@@ -296,7 +298,8 @@ test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000
     }), "el importe completo de la operación cabe en una línea a 320 px");
     await page.goto(origin);
     const chart = page.getByTestId("evolution-chart");
-    await chart.getByRole("group", { name: "Rango del gráfico" }).waitFor();
+    const range = chart.getByRole("group", { name: "Rango del gráfico" });
+    await range.getByText("Las fechas solo cambian el gráfico.", { exact: true }).waitFor();
     assert.ok(await page.getByTestId("summary-cards").evaluate((element) =>
       Boolean(element.compareDocumentPosition(document.querySelector('[data-testid="evolution-chart"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     await assertFits();
@@ -327,6 +330,25 @@ test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000
     await page.getByLabel("Tipo de operación").selectOption("BUY");
     assert.equal((await filtered).status(), 200);
     await page.getByText("SINT", { exact: true }).waitFor();
+    assert.equal(tradeQueries.at(-1).get("min_total_usd"), "1");
+    const withoutMinimum = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1/trades" && !url.searchParams.has("min_total_usd");
+    });
+    await includeSmallTrades.focus();
+    await page.keyboard.press("Space");
+    assert.equal((await withoutMinimum).status(), 200);
+    assert.equal(tradeQueries.at(-1).get("trade_type"), "BUY");
+    assert.equal(await includeSmallTrades.isChecked(), true);
+    assert.ok(await includeSmallTrades.evaluate((element) => document.activeElement === element));
+    const withMinimum = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1/trades" && url.searchParams.get("min_total_usd") === "1";
+    });
+    await page.keyboard.press("Space");
+    assert.equal((await withMinimum).status(), 200);
+    assert.equal(await includeSmallTrades.isChecked(), false);
+    await page.getByText("SINT", { exact: true }).waitFor();
     await assertFits();
 
     for (const path of ["/avanzado", "/trades/new", "/trades/50000000-0000-4000-8000-000000000001/edit", "/import", "/settings/members"]) {
@@ -344,6 +366,10 @@ test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     assert.ok(await file.evaluate((element) => element.matches(":focus-visible") && getComputedStyle(element.closest("label")).outlineStyle !== "none"));
+    const fxRate = page.getByRole("spinbutton", { name: "TRM (1 USD a COP)" });
+    const fxHelp = await fxRate.getAttribute("aria-describedby");
+    assert.ok(fxHelp);
+    assert.match(await page.locator(`#${fxHelp}`).innerText(), /una sola tasa por archivo/i);
     await assertFits();
     await page.context().clearCookies();
     await page.goto(`${origin}/trades`);

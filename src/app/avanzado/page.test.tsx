@@ -33,6 +33,8 @@ describe("/avanzado", () => {
     expect(screen.getByRole("heading", { name: "Análisis avanzado del portafolio" })).toBeInTheDocument();
     expect(screen.getByRole("navigation")).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Rendimiento anual en USD" });
+    expect(table).toHaveAccessibleDescription(/rendimiento encadenado.*cortes.*períodos parciales no se anualizan/i);
+    expect(screen.getByText(/rendimiento encadenado entre los cortes/i)).toBeVisible();
     expect(screen.getAllByRole("table")).toHaveLength(1);
     expect(within(table).getAllByRole("columnheader").map((element) => element.textContent)).toEqual(["Año", "Mi portafolio", "S&P 500", "Nasdaq-100"]);
     const partial = within(table).getByRole("row", { name: /2025 Parcial/ });

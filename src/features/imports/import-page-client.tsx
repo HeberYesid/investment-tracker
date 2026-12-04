@@ -454,6 +454,7 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
               </label>
               <input
                 id="fx_rate"
+                aria-describedby="fx-rate-help"
                 type="number"
                 step="any"
                 placeholder={labels.fxRatePlaceholder}
@@ -463,7 +464,9 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
                 }
                 className={inputClass}
               />
-              <p className="text-xs text-text-muted">{labels.fxRateHelp}</p>
+              <p id="fx-rate-help" className="text-sm text-text-secondary">
+                {isEtrading ? labels.fxRateHelpEtrading : labels.fxRateHelpTrii}
+              </p>
             </div>
           )}
 

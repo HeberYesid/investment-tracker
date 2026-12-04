@@ -21,6 +21,7 @@ const typeBadgeClasses: Record<TradeDTO["trade_type"], string> = {
 const currencyFormatter = new Intl.NumberFormat("es-CO", {
   style: "currency",
   currency: "USD",
+  currencyDisplay: "code",
 });
 
 const dateFormatter = new Intl.DateTimeFormat("es", {
