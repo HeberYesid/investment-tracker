@@ -12,5 +12,5 @@
 
 ## 3. Revisión y entrega
 
-- [ ] 3.1 Ejecutar lint, tipos, build, `node init-full.mjs` y el recorrido de navegador aplicable. Registrar la versión verificada y la relación R1–R5 con las pruebas. Cubre: R1–R5.
-- [ ] 3.2 Capturar las pantallas reales con datos sintéticos en escritorio y móvil y revisar el tema oscuro. Iterar con revisiones independientes de GPT-6.2 Sol, GPT-6.2 Astra y GPT-6.1 Terra hasta obtener 10/10 de cada uno en el mismo conjunto final. Registrar las rondas y presentar las capturas para aprobación humana en el PR. Cubre: R1–R5.
+- [x] 3.1 Ejecutar lint, tipos, build, `node init-full.mjs` y el recorrido de navegador aplicable. Registrar la versión verificada y la relación R1–R5 con las pruebas. Cubre: R1–R5.
+- [x] 3.2 Capturar las pantallas reales con datos sintéticos en escritorio y móvil y revisar el tema oscuro. Iterar con revisiones independientes de GPT-6.2 Sol, GPT-6.2 Astra y GPT-6.1 Terra hasta obtener 10/10 de cada uno en el mismo conjunto final. Registrar las rondas y presentar las capturas para aprobación humana en el PR. Cubre: R1–R5.
