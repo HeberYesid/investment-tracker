@@ -287,6 +287,7 @@ test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000
     await page.setViewportSize({ width: 320, height: 850 });
     await page.goto(`${origin}/trades`);
     await page.getByText("SINT", { exact: true }).waitFor();
+    await page.getByText("15.000", { exact: true }).waitFor();
     const includeSmallTrades = page.getByRole("checkbox", { name: "Incluir operaciones de menos de 1 USD" });
     assert.ok(await includeSmallTrades.isVisible(), "el filtro de importe se puede usar sin abrir Filtros");
     assert.equal(await includeSmallTrades.isChecked(), false);

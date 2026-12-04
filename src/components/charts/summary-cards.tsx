@@ -1,6 +1,6 @@
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 import type { SummaryResponse } from "@/lib/validations/dashboard";
-import { formatNextAttemptEs, formatRelativeEs } from "@/lib/i18n/dates";
+import { formatCivilDateEs, formatNextAttemptEs, formatRelativeEs } from "@/lib/i18n/dates";
 import { formatCurrentUsdAmount, formatUsdWithCode } from "./current-money";
 import { LedgerNotice } from "./ledger-notice";
 
@@ -29,7 +29,7 @@ const metricRowClass = "grid grid-cols-[minmax(0,1fr)_fit-content(68%)] items-ba
 const noticeClass = "rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/35 dark:text-amber-100";
 
 export function SummaryCards({ summary }: SummaryCardsProps) {
-  const { sync } = summary;
+  const { sync, valuationDate } = summary;
   const available = summary.ledgerStatus === "complete";
   const showStale = available && (summary.shouldShowStaleBanner ?? (summary.isAnyStale && !summary.isEstimated));
   const noOpenCost = summary.investedUsd === "0";
@@ -48,6 +48,11 @@ export function SummaryCards({ summary }: SummaryCardsProps) {
             {formatCurrentUsdAmount(summary.equityUsd)}
           </dd>
           <dd className="mt-2.5 text-[.8125rem] text-panel-emphasis-muted">{labels.usdCurrency}</dd>
+          {summary.equityUsd !== null && valuationDate && (
+            <dd className="mt-1 text-[.8125rem] leading-snug text-panel-emphasis-muted">
+              {labels.valuationDatePrefix} <time dateTime={valuationDate}>{formatCivilDateEs(valuationDate)}</time> {labels.valuationDateSuffix}
+            </dd>
+          )}
         </div>
         <div className={metricRowClass}>
           <dt className={metricLabelClass}>{labels.kpiInvested}</dt>

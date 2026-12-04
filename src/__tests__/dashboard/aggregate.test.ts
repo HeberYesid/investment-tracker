@@ -147,6 +147,7 @@ describe("loadDashboardAggregate", () => {
 
     expect(result.summary).toBeDefined();
     expect(result.summary!.equityUsd).toBe("1500");
+    expect(result.summary!.valuationDate).toBe("2026-06-15");
     expect(result.summary!.investedUsd).toBe("1000");
     expect(result.summary!.holdingsCount).toBe(1);
     expect(result.evolution).toBeDefined();

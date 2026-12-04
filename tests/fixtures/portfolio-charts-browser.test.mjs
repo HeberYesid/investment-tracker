@@ -94,6 +94,8 @@ test("gráficas con una cartera sintética en Chromium", { timeout: 170_000 }, a
     const period = evolution.getByTestId("evolution-period");
     const metrics = page.getByTestId("summary-cards");
     const monthly = page.getByTestId("monthly-summary");
+    const valuationDate = metrics.getByText(/Valoración calculada el/);
+    await expect(valuationDate.locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}$/);
     const originalPeriod = await period.innerText();
     const originalMetrics = await metrics.innerText();
     const originalMonthly = await monthly.innerText();
@@ -112,6 +114,7 @@ test("gráficas con una cartera sintética en Chromium", { timeout: 170_000 }, a
     await expect(page).toHaveURL(new RegExp(`to=${lastClose}`));
     await expect(period).not.toHaveText(originalPeriod);
     await expect(evolution.getByText(/corte parcial/)).toHaveCount(0);
+    await expect(valuationDate).toBeVisible();
     await expect(metrics).toHaveText(originalMetrics, { useInnerText: true });
     await expect(monthly).toHaveText(originalMonthly, { useInnerText: true });
     await page.getByRole("button", { name: "Limpiar", exact: true }).click();

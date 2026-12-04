@@ -33,6 +33,7 @@ export const SummaryResponse = z.object({
   ...currentAmounts,
   hasActiveTrades: z.boolean(),
   equityUsd: DecimalUsd.nullable(),
+  valuationDate: z.iso.date().optional(),
   twr: z.number().nullable(),
   holdingsCount: z.number().nullable(),
   isEstimated: z.boolean(),

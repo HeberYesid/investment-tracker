@@ -23,6 +23,7 @@ const currencyFormatter = new Intl.NumberFormat("es-CO", {
   currency: "USD",
   currencyDisplay: "code",
 });
+const quantityFormatter = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 8 });
 
 const dateFormatter = new Intl.DateTimeFormat("es", {
   day: "numeric",
@@ -89,7 +90,7 @@ function TradeRowImpl({ trade, onEdit, onDelete, canWrite, selected, onSelect }:
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-lg bg-surface-soft px-3 py-2.5 text-sm tabular-nums sm:grid-cols-[1fr_1fr_1.3fr] lg:bg-transparent lg:px-0">
         <div className="min-w-0">
           <dt className="text-xs text-text-muted">{labels.quantity}</dt>
-          <dd className="wrap-anywhere font-semibold text-text-primary">{trade.quantity}</dd>
+          <dd className="wrap-anywhere font-semibold text-text-primary">{quantityFormatter.format(trade.quantity)}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-xs text-text-muted">{labels.price}</dt>
