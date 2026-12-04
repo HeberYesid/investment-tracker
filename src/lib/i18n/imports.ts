@@ -66,6 +66,7 @@ export const importLabels = {
     cancel: "Cancelar",
     back: "Volver",
     history: "Historial de importaciones",
+    historyLoading: "Cargando historial de importaciones…",
     noHistory: "No hay importaciones realizadas",
     noHistoryDescription:
       "Importa tu primer archivo para comenzar a ver el historial.",

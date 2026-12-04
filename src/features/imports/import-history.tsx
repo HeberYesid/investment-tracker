@@ -67,30 +67,27 @@ export function ImportHistory() {
     }
   };
 
-  if (loading) {
-    return (
-      <section className="app-panel p-4 sm:p-6" aria-busy="true">
-        <div className="flex items-center justify-center py-8">
-          <Loader2 className="h-6 w-6 animate-spin text-text-muted" />
-        </div>
-      </section>
-    );
-  }
-
   return (
     <section className="app-panel p-4 sm:p-6">
       <h2 id="import-history-heading" className="app-panel-title">
         {labels.history}
       </h2>
 
-      {error && (
+      {loading && (
+        <p role="status" className="mt-4 flex min-h-18 items-center gap-3 rounded-xl bg-surface-soft p-4 text-sm text-text-secondary">
+          <Loader2 aria-hidden="true" className="size-5 shrink-0 text-accent motion-safe:animate-spin" />
+          {labels.historyLoading}
+        </p>
+      )}
+
+      {!loading && error && (
         <div role="alert" className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-loss dark:bg-red-950/40">
           <AlertTriangle className="h-4 w-4" />
           <p>{error}</p>
         </div>
       )}
 
-      {!error && imports.length === 0 && (
+      {!loading && !error && imports.length === 0 && (
         <div className="mt-4 flex items-center gap-3 rounded-xl bg-surface-soft p-4">
           <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-muted text-text-muted"><FileText className="size-5" aria-hidden="true" /></span>
           <div>
@@ -100,7 +97,7 @@ export function ImportHistory() {
         </div>
       )}
 
-      {imports.length > 0 && (
+      {!loading && imports.length > 0 && (
         <div role="region" aria-labelledby="import-history-heading" tabIndex={0} className="mt-4 overflow-x-auto rounded-lg">
           <table className="w-full text-sm">
             <thead>

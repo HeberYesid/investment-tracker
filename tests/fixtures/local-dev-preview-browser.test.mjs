@@ -228,11 +228,26 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     await page.getByRole("heading", { name: "Editar Operación", exact: true }).waitFor();
     assert.equal(await page.locator('input[name="quantity"]').inputValue(), "2");
     assert.equal(await page.locator('input[name="ticker"]').inputValue(), "SINT");
-    await visit("/import");
-    await page.getByRole("heading", { name: "Importar operaciones", exact: true }).waitFor();
-    await page.getByRole("button", { name: /Trii/ }).click();
-    await page.locator('input[type="file"]').waitFor({ state: "attached" });
-    await page.getByRole("heading", { name: /Cargar archivo.*Trii/ }).waitFor();
+    const historyUrl = `${origin}/api/v1/imports/history`;
+    const { promise: historyRelease, resolve: releaseHistory } = Promise.withResolvers();
+    const holdHistory = async (route) => {
+      await historyRelease;
+      await route.continue().catch(() => {});
+    };
+    await page.route(historyUrl, holdHistory);
+    try {
+      await visit("/import");
+      await page.getByRole("heading", { name: "Importar operaciones", exact: true }).waitFor();
+      await page.getByRole("button", { name: /Trii/ }).click();
+      await page.locator('input[type="file"]').waitFor({ state: "attached" });
+      await page.getByRole("heading", { name: /Cargar archivo.*Trii/ }).waitFor();
+      await page.getByRole("heading", { name: "Historial de importaciones" }).waitFor();
+      await page.getByRole("status").filter({ hasText: "Cargando historial de importaciones" }).waitFor();
+    } finally {
+      releaseHistory();
+      await page.unroute(historyUrl, holdHistory);
+    }
+    await page.getByText("No hay importaciones realizadas", { exact: true }).waitFor();
     await visit("/settings/members");
     await page.getByText("owner@example.test", { exact: true }).waitFor();
     await page.locator('form input[type="email"]').waitFor();
