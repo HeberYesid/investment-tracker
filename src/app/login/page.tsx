@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { AppBrand } from "@/components/layout/app-brand";
+import { ThemeToggleFab } from "@/components/layout/theme-toggle-fab";
 import { LoginForm } from "@/features/auth/login-form";
 import { authMainClass } from "@/features/auth/auth-styles";
 import { authStrings } from "@/lib/i18n/auth";
@@ -20,18 +22,22 @@ async function LoginFormForGuest() {
 
 export default function LoginPage() {
   return (
-    <main className={authMainClass}>
-      <header>
-        <h1 className="text-2xl font-bold text-text-primary">
-          {authStrings.login.title}
-        </h1>
-        <p className="mt-2 text-sm text-text-secondary">
-          {authStrings.login.subtitle}
-        </p>
+    <>
+      <header className="border-b border-border-subtle bg-surface">
+        <div className="app-width flex min-h-16 items-center justify-between gap-4 py-2">
+          <AppBrand />
+          <ThemeToggleFab inline />
+        </div>
       </header>
-      <Suspense fallback={null}>
-        <LoginFormForGuest />
-      </Suspense>
-    </main>
+      <main className={authMainClass}>
+        <div>
+          <h1 className="app-page-title">{authStrings.login.title}</h1>
+          <p className="app-page-description">{authStrings.login.subtitle}</p>
+        </div>
+        <Suspense fallback={null}>
+          <LoginFormForGuest />
+        </Suspense>
+      </main>
+    </>
   );
 }

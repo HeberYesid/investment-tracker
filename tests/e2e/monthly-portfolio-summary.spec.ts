@@ -201,13 +201,25 @@ monthlyTest("conserva el resumen al aplicar y limpiar filtros", async ({ page, p
   if (await page.getByLabel("Portafolio activo").inputValue() !== portfolioFixture.firstId) await switchPortfolio(page, portfolioFixture.firstId);
   const card = summaryCard(page);
   await expect(amount(page, 320, true)).toBeVisible();
+  const chart = page.getByTestId("evolution-chart");
+  const period = chart.getByTestId("evolution-period");
+  const metrics = page.getByRole("region", { name: "Valoración actual" });
+  await expect(metrics.getByRole("term")).toHaveText(["Valor actual del portafolio", "Capital invertido", "Ganancia / pérdida", "Rentabilidad simple"]);
+  expect(await metrics.evaluate((element) => ["evolution-chart", "monthly-summary"].every((id) =>
+    element.compareDocumentPosition(document.querySelector(`[data-testid="${id}"]`)!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ))).toBe(true);
+  await expect(period).toBeVisible();
+  const originalPeriod = await period.innerText();
   const before = await card.innerText();
   await page.getByLabel("Hasta", { exact: true }).fill(portfolioFixture.opening);
   await expect(page).toHaveURL(new RegExp(`to=${portfolioFixture.opening}`));
+  await expect(period).not.toHaveText(originalPeriod);
+  await expect(chart.getByText(/corte parcial/)).toHaveCount(0);
   await expect(card).toHaveText(before, { useInnerText: true });
   await expect(summaryHeading(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Limpiar", exact: true }).click();
   await expect(page).not.toHaveURL(/to=/);
+  await expect(period).toHaveText(originalPeriod);
   await expect(card).toHaveText(before, { useInnerText: true });
   expect(traffic).toEqual([]);
 });
@@ -304,6 +316,7 @@ monthlyTest("valora COP tras ejecutar y repetir la sincronización histórica lo
     for (const [value, signed] of [[310, false], [350, false], [40, true]] as const) {
       await expect(amount(page, value, signed)).toBeVisible();
     }
+    await summaryCard(page).getByText("Ver fechas de cierre y actividad").click();
     await expect(summaryCard(page).getByText(/TRM de la Superintendencia Financiera de Colombia/)).toBeVisible();
     await expect(summaryCard(page).getByText("Compras", { exact: true }).locator("+ dd")).toHaveText("0");
     if (attempt === 2) await summaryCard(page).screenshot({ path: info.outputPath("resumen-cop.png") });

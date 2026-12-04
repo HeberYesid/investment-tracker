@@ -47,7 +47,7 @@ export function NewTradeClient({ portfolioId }: { portfolioId: string }) {
   return (
     <div className="space-y-4">
       {error && (
-        <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-600 ring-1 ring-red-200">
+        <div role="alert" className="max-w-3xl rounded-lg bg-red-50 p-4 text-sm text-loss dark:bg-red-950/40">
           {error}
         </div>
       )}

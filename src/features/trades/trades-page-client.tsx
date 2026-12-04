@@ -33,14 +33,14 @@ export function TradesPageClient({
   const [filters, setFilters] = useState<Partial<TradeListQuery>>({
     page: initialData.meta.page,
     limit: initialData.meta.limit,
+    min_total_usd: SMALL_TRADE_THRESHOLD_USD,
   });
-  const [hideSmallTrades, setHideSmallTrades] = useState(true);
   const [total, setTotal] = useState(initialData.meta.total);
   const [totalPages, setTotalPages] = useState(initialData.meta.totalPages);
   const [showDeniedToast, setShowDeniedToast] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  const isMounted = useRef(false);
+  const fetchedTradeQuery = useRef(filters);
 
   useEffect(() => {
     if (searchParams.get("denied") === "write") {
@@ -51,7 +51,7 @@ export function TradesPageClient({
     return undefined;
   }, [searchParams]);
 
-  const fetchTrades = useCallback(async () => {
+  const fetchTrades = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     setError(null);
 
@@ -62,31 +62,28 @@ export function TradesPageClient({
           params.set(key, String(value));
         }
       }
-      if (hideSmallTrades) {
-        params.set("min_total_usd", String(SMALL_TRADE_THRESHOLD_USD));
-      }
-
-      const res = await fetch(`/api/v1/trades?${params.toString()}`);
+      const res = await fetch(`/api/v1/trades?${params.toString()}`, { signal });
       if (!res.ok) throw new Error(labels.errorLoading);
 
       const json = (await res.json()) as TradeListResult;
+      if (signal.aborted) return;
       setTrades(json.data ?? []);
       setTotal(json.meta?.total ?? 0);
       setTotalPages(json.meta?.totalPages ?? 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : labels.errorLoading);
+      if (!signal.aborted) setError(err instanceof Error ? err.message : labels.errorLoading);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [filters, hideSmallTrades]);
+  }, [filters]);
 
   useEffect(() => {
-    if (!isMounted.current) {
-      isMounted.current = true;
-      return;
-    }
-    fetchTrades();
-  }, [fetchTrades]);
+    if (fetchedTradeQuery.current === filters) return;
+    fetchedTradeQuery.current = filters;
+    const request = new AbortController();
+    void fetchTrades(request.signal);
+    return () => request.abort();
+  }, [fetchTrades, filters]);
 
   const handleFilterChange = useCallback(
     (updated: Partial<TradeListQuery>) => {
@@ -166,9 +163,24 @@ export function TradesPageClient({
       <TradeFilters
         filters={filters}
         onFilterChange={handleFilterChange}
-        hideSmallTrades={hideSmallTrades}
-        onHideSmallTradesChange={setHideSmallTrades}
       />
+
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+        <p role="status" className="font-semibold text-text-primary">
+          {!loading && !error && (total === 0 ? labels.noVisibleTrades : labels.visibleCount(total))}
+        </p>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-medium text-text-secondary hover:bg-surface-muted">
+          <input
+            type="checkbox"
+            checked={filters.min_total_usd === undefined}
+            onChange={(event) => handleFilterChange({
+              min_total_usd: event.target.checked ? undefined : SMALL_TRADE_THRESHOLD_USD,
+            })}
+            className="size-4 shrink-0 accent-action-primary"
+          />
+          {labels.includeSmallTrades(SMALL_TRADE_THRESHOLD_USD)}
+        </label>
+      </div>
 
       {loading && (
         <div className="py-12 text-center text-sm text-text-muted">
@@ -184,14 +196,6 @@ export function TradesPageClient({
 
       {!loading && !error && (
         <>
-          <p className="text-xs text-text-muted">
-            {total === 0
-              ? "Sin operaciones para mostrar"
-              : `${total} operación${total === 1 ? "" : "es"}`}
-            {hideSmallTrades && total > 0
-              ? ` (filtrando |total| < ${SMALL_TRADE_THRESHOLD_USD} USD)`
-              : ""}
-          </p>
           {showDeniedToast && (
             <div
               role="status"
@@ -202,14 +206,14 @@ export function TradesPageClient({
           )}
           {canWrite && trades.length > 0 && (
             <div className="flex items-center gap-2 text-xs">
-              <label className="flex items-center gap-1 text-text-muted">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-medium text-text-secondary hover:bg-surface-muted">
                 <input
                   type="checkbox"
                   checked={selectedIds.size === trades.length && trades.length > 0}
                   onChange={handleSelectAll}
-                  className="h-4 w-4 rounded accent-primary-600"
+                  className="size-4 accent-action-primary"
                 />
-                Seleccionar todo
+                {labels.selectAll}
               </label>
               {selectedIds.size > 0 && (
                 <button

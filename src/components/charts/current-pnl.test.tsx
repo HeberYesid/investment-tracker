@@ -21,10 +21,14 @@ it('mantiene el orden y el signo de una pérdida en la portada', () => {
   const summary: SummaryResponse = { ...base, equityUsd: '800', investedUsd: '1000', totalPnlUsd: '-200', returnPct: -20,
     hasActiveTrades: true, holdingsCount: 1, isEstimated: false, isAnyStale: false, staleTickers: [], twr: null };
   render(<DashboardView payload={{ summary, evolution: null, returns: null, snapshot: null }} />);
-  const metrics = screen.getAllByRole('article');
-  expect(metrics.map(el => el.querySelector('p')?.textContent)).toEqual(['Equity total','Capital invertido','Ganancia / Pérdida','Rentabilidad']);
-  for (const [i, value] of [800,1000,-200].entries()) expect(metrics[i].querySelectorAll('p')[1]?.textContent).toBe(new Intl.NumberFormat('es-CO',{style:'currency',currency:'USD'}).format(value));
-  expect(metrics[3]).toHaveTextContent(/-20,00\s*%/);
+  const metrics = within(screen.getByRole('region', { name: 'Valoración actual' }));
+  const terms = metrics.getAllByRole('term');
+  expect(terms.map(el => el.textContent)).toEqual(['Valor actual del portafolio','Capital invertido','Ganancia / pérdida','Rentabilidad simple']);
+  expect(terms[0].nextElementSibling).toHaveTextContent('800,00');
+  expect(metrics.getByText('Dólares estadounidenses (USD)')).toBeVisible();
+  expect(terms[1].nextElementSibling).toHaveTextContent('USD 1.000,00');
+  expect(terms[2].nextElementSibling).toHaveTextContent('-USD 200,00');
+  expect(terms[3].nextElementSibling).toHaveTextContent(/-20,00\s*%/);
 });
 
 it('conserva centavos y ambos avisos cuando conviven estimaciones y precios antiguos', () => {
@@ -33,7 +37,7 @@ it('conserva centavos y ambos avisos cuando conviven estimaciones y precios anti
   render(<DashboardView payload={{ summary, evolution: null, returns: null, snapshot: null }} />);
   expect(screen.getByTestId('summary-estimated-banner')).toHaveTextContent('Valores estimados');
   expect(screen.getByTestId('summary-stale-banner')).toHaveTextContent(/Precio desactualizado.*DEMO/);
-  expect(screen.getAllByRole('article')[2]).toHaveTextContent(/9\.007\.199\.254\.740\.992,17/);
+  expect(screen.getByText('Ganancia / pérdida').nextElementSibling).toHaveTextContent(/9\.007\.199\.254\.740\.992,17/);
 });
 
 it("tabla_no_fusiona_homonimos; fallo_de_dimension_no_reetiqueta", async () => {

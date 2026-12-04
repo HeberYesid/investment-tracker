@@ -356,15 +356,16 @@ async function assertDashboards(page, context, ticker, value) {
   assert.equal(evolution.points.at(-1)?.valueUsd, value);
   assert.deepEqual(returns.rows.map((row) => [row.label, row.actualUsd]), [[ticker, usd]]);
   assert.deepEqual(snapshot.assets.map((asset) => asset.ticker), [ticker]);
-  const formatted = new Intl.NumberFormat("es-CO", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value);
+  const formatted = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
   await page.goto(origin);
-  await page.getByRole("article").filter({ hasText: "Equity total" })
-    .getByText(formatted, { exact: true }).waitFor({ timeout: 8000 });
+  const metrics = page.getByRole("region", { name: "Valoración actual" });
+  await metrics.getByText(formatted, { exact: true }).waitFor({ timeout: 8000 });
+  await metrics.getByText("Dólares estadounidenses (USD)").waitFor();
   await page.goto(`${origin}/avanzado`);
   const table = page.getByRole("table", { name: "Rendimiento anual en USD" });
   await table.waitFor();
   assert.equal(await table.getByRole("rowheader", { name: new RegExp(`^${alphaHistoryDate.slice(0, 4)}`) }).count(), ticker === "ALFA" ? 1 : 0);
-  const personalReturns = await table.locator("tbody tr td:first-of-type").allTextContents();
+  const personalReturns = await table.getByTestId("annual-return-portfolio").allTextContents();
   assert.equal(personalReturns.some((value) => /^0\s*%$/.test(value)), ticker === "ALFA");
 }
 
@@ -385,7 +386,7 @@ async function fillPurchase(page, ticker, existingId) {
   await page.getByLabel("Referencia del instrumento", { exact: true }).waitFor();
   await page.getByLabel("Bróker", { exact: true }).selectOption("TRII");
   await page.getByLabel("Cantidad", { exact: true }).fill("1");
-  await page.getByLabel("Precio", { exact: true }).fill("100");
+  await page.getByLabel("Precio unitario (USD)", { exact: true }).fill("100");
   if (existingId) {
     await page.getByRole("button", { name: "Buscar referencias" }).click();
     await page.getByLabel("Referencia del instrumento", { exact: true }).selectOption(existingId);

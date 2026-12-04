@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 
 import { DashboardView, type DashboardViewPayload } from "./dashboard-view";
@@ -11,6 +13,8 @@ import { useDashboardData } from "./use-dashboard-data";
 import { useDateFilters } from "./use-date-filters";
 
 const labels = getDashboardLabels();
+const dateFieldClass = "min-w-0 text-sm font-medium text-text-secondary sm:flex sm:items-center sm:gap-2";
+const dateInputClass = "block h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:scheme-dark";
 
 function DateFilterBar({
   from,
@@ -22,78 +26,93 @@ function DateFilterBar({
   onApply: (from: string, to: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-surface p-4 shadow-sm ring-1 ring-border-subtle">
-      <label className="text-xs font-medium text-text-secondary">
-        Desde
-        <input
-          type="date"
-          value={from}
-          onChange={(e) => onApply(e.target.value, to)}
-          className="ml-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs text-text-primary"
-        />
-      </label>
-      <label className="text-xs font-medium text-text-secondary">
-        Hasta
-        <input
-          type="date"
-          value={to}
-          onChange={(e) => onApply(from, e.target.value)}
-          className="ml-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs text-text-primary"
-        />
-      </label>
-      {(from || to) && (
-        <button
-          type="button"
-          onClick={() => onApply("", "")}
-          className="rounded-lg px-2 py-1 text-xs text-text-muted hover:text-text-primary"
-        >
-          Limpiar
-        </button>
-      )}
-    </div>
+    <fieldset className="min-w-0" aria-describedby="dashboard-range-scope">
+      <legend className="mb-2 text-sm font-semibold text-text-primary xl:float-left xl:mr-4 xl:mb-0 xl:pt-3">{labels.rangeTitle}</legend>
+      <div className="flex min-w-0 flex-wrap items-end gap-2">
+        <div className="grid min-w-0 basis-full grid-cols-2 gap-2 sm:flex sm:basis-auto">
+          <div className={dateFieldClass}>
+            <label htmlFor="dashboard-from">{labels.rangeFrom}</label>
+            <DateInput
+              id="dashboard-from"
+              name="from"
+              date={from}
+              value={from}
+              onChange={(e) => onApply(e.target.value, to)}
+              wrapperClassName="mt-1 sm:mt-0 sm:w-37"
+              className={dateInputClass}
+            />
+          </div>
+          <div className={dateFieldClass}>
+            <label htmlFor="dashboard-to">{labels.rangeTo}</label>
+            <DateInput
+              id="dashboard-to"
+              name="to"
+              date={to}
+              value={to}
+              onChange={(e) => onApply(from, e.target.value)}
+              wrapperClassName="mt-1 sm:mt-0 sm:w-37"
+              className={dateInputClass}
+            />
+          </div>
+        </div>
+        {(from || to) && (
+          <Button type="button" variant="secondary" onClick={() => onApply("", "")}>
+            {labels.rangeClear}
+          </Button>
+        )}
+      </div>
+      <p id="dashboard-range-scope" className="clear-both mt-2 text-[.8125rem] text-text-secondary">{labels.rangeScope}</p>
+    </fieldset>
   );
 }
 
 function DemoBanner() {
   return (
-    <section
-      className="rounded-2xl bg-blue-50 p-4 text-center shadow-sm ring-1 ring-blue-200 dark:bg-blue-950 dark:ring-blue-800"
-      data-testid="demo-banner"
-    >
-      <p className="text-sm font-medium text-blue-800 dark:text-blue-200">
-        {labels.demoBannerTitle}
-      </p>
-      <p className="mt-1 text-xs text-blue-600 dark:text-blue-400">
-        {labels.demoBannerDescription}
-      </p>
-      <Button asChild className="mt-3" size="sm">
+    <section className="app-panel flex flex-wrap items-center justify-between gap-3 bg-accent-soft p-4 sm:px-6" data-testid="demo-banner">
+      <div>
+        <p className="text-sm font-semibold text-text-primary">{labels.demoBannerTitle}</p>
+        <p className="mt-1 text-sm text-text-secondary">{labels.demoBannerDescription}</p>
+      </div>
+      <Button asChild variant="secondary">
         <Link href="/login">{labels.demoBannerCta}</Link>
       </Button>
     </section>
   );
 }
 
-function DashboardInner({
+export function DashboardLoadError() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <section className="app-panel space-y-3 p-4 sm:p-6" data-testid="dashboard-error">
+      <p role="alert" className="font-semibold text-text-primary">{labels.errorLoading}</p>
+      <Button variant="secondary" onClick={() => startTransition(() => router.refresh())} disabled={pending}>
+        {pending ? labels.loadingDashboard : labels.retry}
+      </Button>
+    </section>
+  );
+}
+
+export function DashboardPageClient({
   initialPayload,
-  isDemo,
+  isDemo = false,
+  from = "",
+  to = "",
 }: {
   initialPayload: DashboardViewPayload;
   isDemo?: boolean;
+  from?: string;
+  to?: string;
 }) {
-  const { from, to, setFilters, queryString } = useDateFilters();
-  const { loading, error, payload, reload } = useDashboardData(initialPayload, queryString);
+  const filters = useDateFilters(from, to);
+  const { loading, error, payload, reload } = useDashboardData(initialPayload, filters.queryString);
 
   if (error) {
     return (
-      <section
-        className="space-y-3 rounded-2xl bg-surface p-6 text-center shadow-sm ring-1 ring-red-200 dark:ring-red-800"
-        data-testid="dashboard-error"
-        role="alert"
-      >
-        <p className="text-sm font-semibold text-red-700 dark:text-red-400">{error}</p>
-        <Button variant="secondary" size="sm" onClick={() => void reload()}>
-          {labels.retry}
-        </Button>
+      <section className="app-panel space-y-3 p-4 sm:p-6" data-testid="dashboard-error">
+        <p role="alert" className="font-semibold text-text-primary">{error}</p>
+        <Button variant="secondary" onClick={() => void reload()}>{labels.retry}</Button>
       </section>
     );
   }
@@ -101,33 +120,17 @@ function DashboardInner({
   return (
     <>
       {isDemo && <DemoBanner />}
-      {loading && (
-        <section
-          className="rounded-2xl bg-surface p-4 text-center text-sm text-text-muted shadow-sm ring-1 ring-border-subtle"
-          data-testid="dashboard-reloading"
-          aria-live="polite"
-        >
-          {labels.loadingDashboard}
-        </section>
-      )}
-      <DateFilterBar from={from} to={to} onApply={setFilters} />
-      <div className="mt-4">
-        <DashboardView payload={payload} />
-      </div>
+      <section className="app-panel min-w-0 space-y-4 p-3.5 sm:p-5 lg:p-6" aria-labelledby="valuation-heading">
+        <h2 id="valuation-heading" className="sr-only">{labels.valuationTitle}</h2>
+        {(loading || filters.pending) && (
+          <p className="text-sm text-text-secondary" data-testid="dashboard-reloading" role="status">
+            {labels.loadingDashboard}
+          </p>
+        )}
+        <div aria-busy={loading || filters.pending}>
+          <DashboardView payload={payload} range={<DateFilterBar from={filters.from} to={filters.to} onApply={filters.setFilters} />} />
+        </div>
+      </section>
     </>
-  );
-}
-
-export function DashboardPageClient({
-  initialPayload,
-  isDemo = false,
-}: {
-  initialPayload: DashboardViewPayload;
-  isDemo?: boolean;
-}) {
-  return (
-    <Suspense fallback={null}>
-      <DashboardInner initialPayload={initialPayload} isDemo={isDemo} />
-    </Suspense>
   );
 }

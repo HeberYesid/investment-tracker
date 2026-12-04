@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 import { formatRelativeTime } from "@/lib/dashboard/format-last-updated";
-import { useTheme } from "@/lib/theme/theme-provider";
 
 const labels = getDashboardLabels();
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
@@ -19,8 +19,6 @@ interface SyncNowButtonProps {
 export function SyncNowButton({ lastSyncedAt }: SyncNowButtonProps) {
   const [status, setStatus] = useState<SyncStatus>("idle");
   const [message, setMessage] = useState<string | null>(null);
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
 
   if (IS_PRODUCTION) return null;
 
@@ -51,13 +49,13 @@ export function SyncNowButton({ lastSyncedAt }: SyncNowButtonProps) {
 
   const tone =
     status === "success"
-      ? "text-emerald-600 dark:text-emerald-400"
+      ? "text-gain"
       : status === "error"
-        ? "text-red-600 dark:text-red-400"
+        ? "text-loss"
         : "text-text-muted";
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-start gap-1 sm:items-end">
       {lastSyncedAt && (
         <span className="text-xs text-text-muted">
           {labels.lastSync.replace(
@@ -68,22 +66,19 @@ export function SyncNowButton({ lastSyncedAt }: SyncNowButtonProps) {
           )}
         </span>
       )}
-      <button
+      <Button
         type="button"
+        variant="secondary"
         onClick={() => void handleClick()}
         disabled={status === "loading"}
-        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold shadow-sm transition-colors disabled:cursor-not-allowed ${
-          isDark
-            ? "bg-surface-soft text-text-primary hover:bg-surface-muted disabled:bg-surface-muted"
-            : "bg-action-primary text-action-primary-fg hover:opacity-90 disabled:bg-action-primary/60"
-        }`}
+        className="gap-2"
         data-testid="sync-now-button"
       >
-        {status === "loading" && (
-          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-        )}
+        {status === "loading"
+          ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          : <RefreshCw className="size-4" aria-hidden="true" />}
         {status === "loading" ? labels.syncRunning : labels.syncNow}
-      </button>
+      </Button>
       {message && (
         <p className={`text-xs ${tone}`} role="status">
           {message}

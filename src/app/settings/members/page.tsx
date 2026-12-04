@@ -25,17 +25,14 @@ export default async function MembersPage() {
 
   return (
     <main className="min-h-screen bg-background text-text-primary">
-      <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 bg-surface px-4 py-5 sm:px-6 lg:px-8">
-        <MainNavigation />
-
-        <section className="rounded-[2rem] bg-surface p-5 shadow-sm ring-1 ring-border-subtle sm:p-8">
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
-            {labels.pageTitle}
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-text-secondary">
-            {labels.pageDescription}
-          </p>
-        </section>
+      <MainNavigation />
+      <div className="app-frame">
+        <header className="app-page-heading">
+          <div>
+            <h1 className="app-page-title">{labels.pageTitle}</h1>
+            <p className="app-page-description">{labels.pageDescription}</p>
+          </div>
+        </header>
 
         {initialMembers ? (
           <MembersManagementClient key={portfolio.portfolioId} portfolioId={portfolio.portfolioId} initialMembers={initialMembers} currentUserId={user.id} />

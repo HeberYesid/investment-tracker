@@ -85,6 +85,7 @@ export async function loadDashboardAggregate(
   const summary: SummaryResponse = {
     ...current,
     twr,
+    ...(current.equityUsd === null ? {} : { valuationDate: now.toISOString().slice(0, 10) }),
     ...(snapshot.sync ? { sync: snapshot.sync } : {}),
     ...(snapshot.shouldShowStaleBanner !== undefined ? { shouldShowStaleBanner: snapshot.shouldShowStaleBanner } : {}),
   };

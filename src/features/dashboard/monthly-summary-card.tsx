@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { formatUsdWithCode } from "@/components/charts/current-money";
 import type { MonthlySummaryResult } from "@/lib/dashboard/monthly-summary-types";
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 
@@ -7,28 +8,23 @@ const { monthly: labels, metricUnavailable } = getDashboardLabels();
 const dateFormatter = new Intl.DateTimeFormat("es-CO", {
   day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
 });
-const usdOptions = {
-  style: "currency", currency: "USD", currencyDisplay: "code", minimumFractionDigits: 2, maximumFractionDigits: 2,
-} as const;
-const usd = new Intl.NumberFormat("es-CO", usdOptions);
-const signedUsd = new Intl.NumberFormat("es-CO", { ...usdOptions, signDisplay: "exceptZero" });
-
-function CivilDate({ value }: { value: string }) {
-  return <time dateTime={value}>{dateFormatter.format(new Date(`${value}T00:00:00Z`))}</time>;
-}
+const dayFormatter = new Intl.DateTimeFormat("es-CO", { day: "numeric", timeZone: "UTC" });
 
 function Amount({ label, value, reason, signed = false }: {
-  label: ReactNode; value: string | null; reason?: string; signed?: boolean;
+  label: string; value: string | null; reason?: string; signed?: boolean;
 }) {
+  const tone = signed && value && Number(value) !== 0
+    ? Number(value) < 0 ? "text-loss" : "text-gain"
+    : "text-text-primary";
   return (
-    <div className="min-w-0">
-      <dt className="text-sm font-medium text-text-secondary">{label}</dt>
-      <dd className="mt-1">
-        <span className="text-lg font-semibold wrap-anywhere tabular-nums text-text-primary">
-          {value === null ? metricUnavailable : (signed ? signedUsd : usd).format(value as `${number}`)}
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_fit-content(68%)] items-baseline gap-x-2 sm:block">
+      <dt className="text-xs font-medium text-text-secondary sm:text-sm">{label}</dt>
+      <dd className="min-w-0 text-right sm:mt-0.5 sm:text-left">
+        <span className={`text-base font-semibold tracking-tight wrap-anywhere tabular-nums sm:text-lg ${tone}`}>
+          {formatUsdWithCode(value, signed)}
         </span>
-        {reason && <span className="mt-1 block text-sm text-text-secondary">{reason}</span>}
       </dd>
+      {reason && <dd className="col-span-full mt-1 text-xs text-text-secondary">{reason}</dd>}
     </div>
   );
 }
@@ -36,39 +32,26 @@ function Amount({ label, value, reason, signed = false }: {
 export function MonthlySummaryCard({ result }: { result: MonthlySummaryResult }) {
   if (result.kind === "absent") return null;
   if (result.kind === "history-unverified") {
-    return <p className="rounded-2xl bg-surface-muted p-4 text-sm text-text-secondary">{labels.historyUnverified}</p>;
+    return <p role="status" className="app-panel p-4 text-sm text-text-secondary">{labels.historyUnverified}</p>;
   }
 
   const { summary } = result;
   const incomplete = summary.activityReason === "INCOMPLETE_TRADES";
   const openingReason = summary.openingReason && !incomplete ? labels.reasons[summary.openingReason] : undefined;
   const closingReason = summary.closingReason && !incomplete ? labels.reasons[summary.closingReason] : undefined;
-
-  return (
-    <section data-testid="monthly-summary" className="min-w-0 space-y-4 rounded-2xl bg-surface p-4 shadow-sm ring-1 ring-border-subtle sm:p-6">
-      <h2 className="text-xl font-semibold tracking-tight text-text-primary">{labels.title}</h2>
-      <dl className="text-sm text-text-secondary">
-        <dt className="font-medium">{labels.period}</dt>
-        <dd><CivilDate value={summary.startDate} /> – <CivilDate value={summary.endDate} /></dd>
-      </dl>
-      {incomplete && <p className="text-sm text-text-secondary">{labels.reasons.INCOMPLETE_TRADES}</p>}
-      <dl className="grid gap-4 rounded-xl bg-surface-muted p-3 sm:grid-cols-3 sm:p-4">
-        <Amount
-          label={<>{labels.openingValue}<span className="block text-xs font-normal">{labels.atClose} <CivilDate value={summary.openingCutoffDate} /></span></>}
-          value={summary.openingValueUsd}
-          reason={openingReason}
-        />
-        <Amount
-          label={<>{labels.closingValue}<span className="block text-xs font-normal">{labels.atClose} <CivilDate value={summary.endDate} /></span></>}
-          value={summary.closingValueUsd}
-          reason={closingReason}
-        />
-        <Amount label={labels.change} value={summary.changeUsd} signed />
-      </dl>
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold text-text-primary">{labels.activity}</h3>
+  const alwaysShowDetails = summary.openingReason || summary.closingReason || summary.activityReason;
+  const start = dayFormatter.format(Date.parse(summary.startDate));
+  const end = dateFormatter.format(Date.parse(summary.endDate));
+  const details: ReactNode = (
+    <div className="space-y-3">
+      <ul className="flex flex-wrap gap-x-6 gap-y-1.5 text-[.8125rem] text-text-secondary">
+        <li>{labels.openingValue}: {labels.atClose} <time dateTime={summary.openingCutoffDate}>{dateFormatter.format(Date.parse(summary.openingCutoffDate))}</time></li>
+        <li>{labels.closingValue}: {labels.atClose} <time dateTime={summary.endDate}>{end}</time></li>
+      </ul>
+      <div className="space-y-2 border-t border-border-subtle pt-3">
+        <h3 className="text-sm font-semibold">{labels.activity}</h3>
         {summary.activity ? (
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3">
+          <dl className="grid max-w-4xl grid-cols-2 gap-3 text-sm sm:grid-cols-3">
             {Object.entries(labels.tradeTypes).map(([type, label]) => (
               <div key={type} className="min-w-0">
                 <dt className="text-text-secondary">{label}</dt>
@@ -83,9 +66,35 @@ export function MonthlySummaryCard({ result }: { result: MonthlySummaryResult })
           </p>
         )}
       </div>
-      <p className="border-t border-border-subtle pt-3 text-xs text-text-secondary">
+      <p className="text-[.8125rem] leading-relaxed text-text-secondary">
         {labels.sourceNote}{summary.usesHistoricalTrm ? ` ${labels.trmNote}` : ""}
       </p>
+    </div>
+  );
+
+  return (
+    <section data-testid="monthly-summary" aria-labelledby="monthly-summary-heading" className="app-panel min-w-0 space-y-3 p-3.5 sm:px-6 sm:py-4">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+        <h2 id="monthly-summary-heading" className="app-panel-title">{labels.title}</h2>
+        <p className="text-[.8125rem] text-text-secondary">
+          <span className="sr-only">{labels.period}: </span>
+          <time dateTime={summary.startDate}>{start}</time>{labels.rangeSeparator}<time dateTime={summary.endDate}>{end}</time>{labels.utc}
+        </p>
+      </header>
+      {incomplete && <p role="status" className="text-sm text-text-secondary">{labels.reasons.INCOMPLETE_TRADES}</p>}
+      <dl className="grid gap-x-6 gap-y-2.5 border-y border-border-subtle py-3 sm:grid-cols-3">
+        <Amount label={labels.openingValue} value={summary.openingValueUsd} reason={openingReason} />
+        <Amount label={labels.closingValue} value={summary.closingValueUsd} reason={closingReason} />
+        <Amount label={labels.change} value={summary.changeUsd} signed />
+      </dl>
+      {alwaysShowDetails ? details : (
+        <details>
+          <summary className="w-fit cursor-pointer rounded py-2 text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">
+            {labels.details}
+          </summary>
+          <div className="mt-3">{details}</div>
+        </details>
+      )}
     </section>
   );
 }

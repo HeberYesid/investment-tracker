@@ -8,15 +8,18 @@ import { MonthlySummaryCard } from "@/features/dashboard/monthly-summary-card";
 import type { DashboardPayload } from "@/features/dashboard/use-dashboard-data";
 import type { MonthlyPortfolioSummary } from "@/lib/dashboard/monthly-summary-types";
 
-const { aggregate, demoAggregate, reload } = vi.hoisted(() => ({ aggregate: vi.fn(), demoAggregate: vi.fn(), reload: vi.fn() }));
+const { aggregate, demoAggregate, reload, refresh, initialPhase } = vi.hoisted(() => ({
+  aggregate: vi.fn(), demoAggregate: vi.fn(), reload: vi.fn(), refresh: vi.fn(), initialPhase: vi.fn<() => "error" | "ready">(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/lib/dashboard/aggregate", () => ({ loadDashboardAggregate: aggregate }));
 vi.mock("@/lib/dashboard/demo-loader", () => ({ loadDemoDashboardAggregate: demoAggregate }));
 vi.mock("@/features/dashboard/use-date-filters", () => ({
-  useDateFilters: () => ({ from: "", to: "", setFilters: vi.fn(), queryString: "" }),
+  useDateFilters: () => ({ from: "", to: "", setFilters: vi.fn(), pending: false, queryString: "" }),
 }));
 vi.mock("@/features/dashboard/use-dashboard-data", () => ({
   useDashboardData(initial: DashboardPayload) {
-    const [phase, setPhase] = useState<"error" | "loading" | "ready">("error");
+    const [phase, setPhase] = useState<"error" | "loading" | "ready">(initialPhase() ?? "ready");
     return {
       loading: phase === "loading",
       error: phase === "error" ? "Falló la gráfica" : null,
@@ -37,6 +40,30 @@ const summary: MonthlyPortfolioSummary = {
 };
 
 describe("tarjeta de resumen mensual", () => {
+  it("aplica el rango a la evolución y presenta las métricas antes del cierre mensual", async () => {
+    const supabase = {} as SupabaseClient;
+    aggregate.mockResolvedValueOnce({
+      summary: {
+        ledgerStatus: "complete", ledgerIssues: [], equityUsd: "2200000", investedUsd: "2000000",
+        realizedPnlUsd: "0", unrealizedPnlUsd: "200000", totalPnlUsd: "200000", returnPct: 10,
+        twr: null, holdingsCount: 1, hasActiveTrades: true, isEstimated: true, isAnyStale: false, staleTickers: [],
+      },
+      monthlySummary: { kind: "summary", summary },
+    });
+    render(await DashboardDataLoader({ context: {
+      kind: "active", supabase, user: { id: "user", aud: "authenticated", created_at: "", app_metadata: {}, user_metadata: {} }, options: [], portfolio: {
+        portfolioId: "active", role: "OWNER", portfolio: { id: "active", name: "Activo", base_currency: "USD" },
+      },
+    }, searchParams: Promise.resolve({ from: "2024-10-01", to: "2024-12-31" }) }));
+    expect(aggregate).toHaveBeenCalledWith("active", supabase, "full", expect.objectContaining({
+      evolutionFrom: "2024-10-01", evolutionTo: "2024-12-31", includeMonthlySummary: true,
+    }));
+    const metrics = await screen.findByTestId("summary-cards");
+    expect(metrics.compareDocumentPosition(screen.getByTestId("monthly-summary")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(metrics).getByRole("status")).toHaveTextContent("Valores estimados");
+    expect(screen.getByTestId("monthly-summary").querySelector('time[datetime="2025-01-31"]')).toBeVisible();
+  });
+
   it("distingue cero y no disponible en la tarjeta", () => {
     const { rerender } = render(<MonthlySummaryCard result={{ kind: "summary", summary }} />);
     const card = screen.getByTestId("monthly-summary");
@@ -44,11 +71,15 @@ describe("tarjeta de resumen mensual", () => {
     expect(Array.from(card.querySelectorAll("time"), (node) => node.dateTime)).toEqual([
       "2025-01-01", "2025-01-31", "2024-12-31", "2025-01-31",
     ]);
-    expect(within(card).getByText(/Valor inicial/).closest("dt")?.querySelector("time")).toHaveAttribute("datetime", "2024-12-31");
-    expect(within(card).getByText(/Valor final/).closest("dt")?.querySelector("time")).toHaveAttribute("datetime", "2025-01-31");
     expect(within(card).getByText("USD 1.000,00")).toBeVisible();
     expect(within(card).getByText("USD 0,00")).toBeVisible();
     expect(within(card).getByText("Cambio de valor").nextElementSibling).toHaveTextContent("-USD 1.000,00");
+    const details = card.querySelector("details");
+    expect(details).not.toHaveAttribute("open");
+    fireEvent.click(within(card).getByText("Ver fechas de cierre y actividad"));
+    expect(details).toHaveAttribute("open");
+    expect(within(card).getByText(/Valor inicial: cierre del/).querySelector("time")).toHaveAttribute("datetime", "2024-12-31");
+    expect(within(card).getByText(/Valor final: cierre del/).querySelector("time")).toHaveAttribute("datetime", "2025-01-31");
     expect(within(card).getByText(/cotizaciones históricas en USD/)).toHaveTextContent(/no es un cierre contable/);
     for (const [label, count] of [["Compras", "0"], ["Ventas", "1"], ["Transferencias entrantes de títulos", "0"],
       ["Transferencias salientes de títulos", "0"], ["Dividendos", "0"], ["Comisiones", "0"]]) {
@@ -105,6 +136,8 @@ describe("tarjeta de resumen mensual", () => {
   });
 
   it("conserva el resumen al fallar y reintentar el gráfico", async () => {
+    aggregate.mockClear();
+    initialPhase.mockReturnValueOnce("error");
     let completeReload!: () => void;
     reload.mockReturnValueOnce(new Promise<void>((resolve) => { completeReload = resolve; }));
     const supabase = {} as SupabaseClient;
@@ -130,5 +163,19 @@ describe("tarjeta de resumen mensual", () => {
     expect(screen.getByTestId("monthly-summary")).toBe(card);
     expect(card.textContent).toBe(original);
     expect(aggregate).toHaveBeenCalledOnce();
+  });
+
+  it("permite reintentar la carga inicial sin mostrar datos internos", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      demoAggregate.mockRejectedValueOnce(new Error("datos internos"));
+      render(await DashboardDataLoader({ context: { kind: "anonymous" } }));
+      expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar el portafolio.");
+      expect(screen.queryByText("datos internos")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+      expect(refresh).toHaveBeenCalledOnce();
+    } finally {
+      log.mockRestore();
+    }
   });
 });

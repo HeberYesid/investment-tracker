@@ -1,5 +1,7 @@
 "use client";
 
+import { Download, Loader2 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 
@@ -19,10 +21,10 @@ export function ChartExportButton({
       type="button"
       onClick={onExport}
       disabled={exporting}
-      aria-label={exporting ? labels.chartExporting : labels.chartDownload}
-      className="text-xs"
+      className="gap-2"
     >
-      {exporting ? "..." : "PNG"}
+      {exporting ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+      {exporting ? labels.chartExporting : labels.chartDownload}
     </Button>
   );
 }

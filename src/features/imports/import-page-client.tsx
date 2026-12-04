@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
-import { Loader2, Upload, FileText, CheckCircle, XCircle, AlertTriangle } from "lucide-react";
-
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { AlertTriangle, Check, CheckCircle, ChevronRight, FileText, Loader2, Upload, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { getImportLabels } from "@/lib/i18n/imports";
 import { BROKER_SEEDS, type BrokerCode } from "@/lib/reference/brokers";
 import { errors } from "@/lib/i18n/errors";
@@ -148,8 +148,15 @@ const ACCEPTED_EXTENSIONS: Record<BrokerCode, string> = {
   ETRADING_BANCOLOMBIA: ".xls",
 };
 
+const BROKER_MONOGRAMS: Record<BrokerCode, string> = {
+  TRII: "TR",
+  ETORO: "eT",
+  XTB: "XT",
+  ETRADING_BANCOLOMBIA: "eB",
+};
+
 const inputClass =
-  "h-11 w-full rounded-xl border border-border-subtle bg-surface px-3 text-sm text-text-primary placeholder:text-text-subtle focus:border-border-default focus:outline-none focus:ring-2 focus:ring-focus-ring";
+  "min-h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-3 text-base text-text-primary placeholder:text-text-muted sm:text-sm";
 
 export function ImportPageClient({
   portfolioId,
@@ -169,7 +176,7 @@ function ReadOnlyImportView() {
     <div className="space-y-6">
       <section
         role="status"
-        className="rounded-[2rem] bg-surface p-6 shadow-sm ring-1 ring-border-subtle sm:p-8"
+        className="app-panel p-4 sm:p-6"
       >
         <h2 className="text-lg font-semibold text-text-primary">
           {labels.readOnlyTitle}
@@ -188,6 +195,15 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [assetReferences, setAssetReferences] = useState<Record<string, AssetDecision>>({});
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(state.step);
+
+  useEffect(() => {
+    if (state.step !== previousStep.current) {
+      previousStep.current = state.step;
+      headingRef.current?.focus();
+    }
+  }, [state.step]);
 
   const handleBrokerSelect = useCallback((brokerCode: BrokerCode) => {
     setState({
@@ -320,43 +336,35 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
   const isEtrading =
     state.step !== "select" &&
     state.brokerCode === "ETRADING_BANCOLOMBIA";
+  let previewHelp: string | undefined;
+  if (state.step === "upload") {
+    if (!state.file) {
+      previewHelp = isEtrading ? labels.previewRequirementsEtrading
+        : isCop ? labels.previewRequirementsCop : labels.previewFileRequired;
+    } else if (isCop && !(Number(state.fxRate) > 0)) {
+      previewHelp = labels.previewMissingFx;
+    }
+  }
+  const currentStep = { select: 0, upload: 1, preview: 2, done: 3 }[state.step];
 
   return (
     <div className="space-y-6">
-      {/* Step indicator */}
-      <div className="flex items-center gap-2 text-sm text-text-muted">
-        <span
-          className={state.step === "select" ? "font-semibold text-text-primary" : ""}
-        >
-          1. Bróker
-        </span>
-        <span className="text-text-subtle">→</span>
-        <span
-          className={state.step === "upload" ? "font-semibold text-text-primary" : ""}
-        >
-          2. Archivo
-        </span>
-        <span className="text-text-subtle">→</span>
-        <span
-          className={
-            state.step === "preview" || state.step === "done"
-              ? "font-semibold text-text-primary"
-              : ""
-          }
-        >
-          3. Revisar
-        </span>
-        <span className="text-text-subtle">→</span>
-        <span
-          className={state.step === "done" ? "font-semibold text-text-primary" : ""}
-        >
-          4. Confirmar
-        </span>
-      </div>
+      <ol aria-label={labels.stepsLabel} className="grid grid-cols-4 gap-1 rounded-xl border border-border-subtle bg-surface p-1.5 sm:gap-2">
+        {labels.steps.map((step, index) => (
+          <li key={step} aria-current={index === currentStep ? "step" : undefined}
+            className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-center text-xs font-semibold text-text-muted aria-[current]:bg-accent-soft aria-[current]:text-accent sm:flex-row sm:gap-2 sm:text-sm">
+            <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-muted tabular-nums">
+              {index < currentStep ? <Check className="size-4 text-gain" /> : index + 1}
+            </span>
+            <span>{step}</span>
+            {index < currentStep && <span className="sr-only">{labels.stepComplete}</span>}
+          </li>
+        ))}
+      </ol>
 
       {/* Error banner */}
       {error && (
-        <div className="flex items-start gap-2 rounded-2xl bg-red-50 p-4 text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-950/40 dark:text-red-300 dark:ring-red-800">
+        <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 p-4 text-sm text-loss ring-1 ring-red-200 dark:bg-red-950/40 dark:ring-red-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>{error}</p>
         </div>
@@ -364,30 +372,31 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
 
       {/* Step 1: Select broker */}
       {state.step === "select" && (
-        <section className="rounded-[2rem] bg-surface p-6 shadow-sm ring-1 ring-border-subtle sm:p-8">
-          <h2 className="text-lg font-semibold text-text-primary">
+        <section className="app-panel p-4 sm:p-6">
+          <h2 ref={headingRef} tabIndex={-1} className="app-panel-title">
             {labels.selectBroker}
           </h2>
           <p className="mt-2 text-sm text-text-secondary">
-            Selecciona el bróker del cual quieres importar operaciones.
+            {labels.selectBrokerHelp}
           </p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {BROKER_SEEDS.map((b) => (
               <button
                 key={b.code}
+                type="button"
                 onClick={() => handleBrokerSelect(b.code)}
-                className="flex items-center gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-left transition-colors hover:border-border-default hover:bg-surface-soft"
+                className="flex min-w-0 items-center gap-3 rounded-xl border border-border-default bg-surface-soft p-3.5 text-left transition-colors hover:border-accent hover:bg-accent-soft motion-reduce:transition-none sm:p-4"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-action-primary text-sm font-bold text-action-primary-fg">
-                  {b.name.charAt(0)}
+                <div aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-lg bg-accent-soft text-xs font-bold text-accent">
+                  {BROKER_MONOGRAMS[b.code]}
                 </div>
-                <div>
-                  <p className="font-semibold text-text-primary">{b.name}</p>
-                  <p className="text-xs text-text-muted">
-                    Moneda: {b.defaultCurrency} · Formato:{" "}
-                    {ACCEPTED_EXTENSIONS[b.code]}
+                <div className="min-w-0 flex-1">
+                  <p className="wrap-anywhere font-semibold text-text-primary">{b.name}</p>
+                  <p className="mt-1 text-xs text-text-muted">
+                    {b.defaultCurrency} · {ACCEPTED_EXTENSIONS[b.code].split(",").join(", ")}
                   </p>
                 </div>
+                <ChevronRight className="size-4 shrink-0 text-accent" aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -396,10 +405,10 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
 
       {/* Step 2: Upload */}
       {state.step === "upload" && broker && (
-        <section className="rounded-[2rem] bg-surface p-6 shadow-sm ring-1 ring-border-subtle sm:p-8">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex-1">
-              <h2 className="text-lg font-semibold text-text-primary">
+        <section className="app-panel p-4 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 basis-52">
+              <h2 ref={headingRef} tabIndex={-1} className="app-panel-title">
                 {labels.uploadFile} — {broker.name}
               </h2>
               <p className="mt-1 text-sm text-text-secondary">
@@ -414,11 +423,11 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
             </Button>
           </div>
 
-          <div className="mt-5">
-            <label className="flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-border-default bg-surface-soft p-8 transition-colors hover:border-text-muted hover:bg-surface-muted">
-              <Upload className="h-8 w-8 text-text-muted" />
-              <div className="text-center">
-                <p className="text-sm font-medium text-text-secondary">
+          <div className="mt-5 grid gap-4 sm:max-w-3xl sm:grid-cols-2 sm:items-start">
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border-default bg-surface-soft p-4 transition-colors hover:border-accent hover:bg-accent-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring motion-reduce:transition-none">
+              <span className="grid size-11 place-items-center rounded-lg bg-accent-soft text-accent"><Upload className="size-5" aria-hidden="true" /></span>
+              <div className="min-w-0">
+                <p className="wrap-anywhere text-sm font-semibold text-text-primary">
                   {state.file ? state.file.name : labels.dragDrop}
                 </p>
                 {state.file && (
@@ -429,15 +438,14 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
               </div>
               <input
                 type="file"
+                aria-label={labels.dragDrop}
                 accept={ACCEPTED_EXTENSIONS[broker.code]}
                 onChange={handleFileChange}
-                className="hidden"
+                className="sr-only"
               />
             </label>
-          </div>
-
           {isCop && (
-            <div className="mt-5 space-y-1.5">
+            <div className="space-y-1.5">
               <label
                 htmlFor="fx_rate"
                 className="block text-sm font-medium text-text-secondary"
@@ -446,6 +454,7 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
               </label>
               <input
                 id="fx_rate"
+                aria-describedby="fx-rate-help"
                 type="number"
                 step="any"
                 placeholder={labels.fxRatePlaceholder}
@@ -455,21 +464,23 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
                 }
                 className={inputClass}
               />
-              <p className="text-xs text-text-muted">{labels.fxRateHelp}</p>
+              <p id="fx-rate-help" className="text-sm text-text-secondary">
+                {isEtrading ? labels.fxRateHelpEtrading : labels.fxRateHelpTrii}
+              </p>
             </div>
           )}
 
           {isEtrading && (
-            <div className="mt-5 space-y-1.5">
+            <div className="space-y-1.5 sm:col-start-2">
               <label
                 htmlFor="purchase_date"
                 className="block text-sm font-medium text-text-secondary"
               >
                 {labels.purchaseDate}
               </label>
-              <input
+              <DateInput
                 id="purchase_date"
-                type="date"
+                date={state.purchaseDate}
                 value={state.purchaseDate}
                 onChange={(e) =>
                   setState({ ...state, purchaseDate: e.target.value })
@@ -479,12 +490,15 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
               <p className="text-xs text-text-muted">{labels.purchaseDateHelp}</p>
             </div>
           )}
+          </div>
 
-          <div className="mt-5 flex gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
+            {previewHelp && <p id="import-preview-help" className="text-sm text-text-secondary">{previewHelp}</p>}
             <Button
               onClick={handlePreview}
               disabled={!state.file || loading}
-              className="flex-1"
+              aria-describedby={previewHelp ? "import-preview-help" : undefined}
+              className="w-full disabled:border-border-subtle disabled:bg-surface-muted disabled:text-text-muted disabled:opacity-100 sm:ml-auto sm:w-auto"
             >
               {loading ? (
                 <>
@@ -504,10 +518,10 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
 
       {/* Step 3: Preview */}
       {state.step === "preview" && (
-        <section className="rounded-[2rem] bg-surface p-6 shadow-sm ring-1 ring-border-subtle sm:p-8">
-          <div className="flex items-center justify-between">
+        <section className="app-panel p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-text-primary">
+              <h2 ref={headingRef} tabIndex={-1} id="import-preview-heading" className="app-panel-title">
                 {labels.preview}
               </h2>
               <p className="mt-1 text-sm text-text-secondary">
@@ -542,7 +556,7 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
           </div>
 
           {/* Rows table */}
-          <div className="mt-4 overflow-x-auto">
+          <div role="region" aria-labelledby="import-preview-heading" tabIndex={0} className="mt-4 overflow-x-auto rounded-lg">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border-subtle text-left text-xs font-semibold uppercase tracking-wider text-text-muted">
@@ -631,12 +645,12 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
 
       {/* Step 4: Done */}
       {state.step === "done" && (
-        <section className="rounded-[2rem] bg-surface p-6 shadow-sm ring-1 ring-border-subtle sm:p-8">
+        <section className="app-panel p-4 sm:p-6">
           <div className="text-center">
             {state.result.status === "COMMITTED" ? (
               <>
                 <CheckCircle className="mx-auto h-12 w-12 text-emerald-600 dark:text-emerald-400" />
-                <h2 className="mt-4 text-lg font-semibold text-text-primary">
+                <h2 ref={headingRef} tabIndex={-1} className="app-panel-title mt-4">
                   {labels.importSuccess}
                 </h2>
                 <p className="mt-2 text-sm text-text-secondary">
@@ -652,7 +666,7 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
             ) : (
               <>
                 <XCircle className="mx-auto h-12 w-12 text-red-600 dark:text-red-400" />
-                <h2 className="mt-4 text-lg font-semibold text-text-primary">
+                <h2 ref={headingRef} tabIndex={-1} className="app-panel-title mt-4">
                   {labels.importFailed}
                 </h2>
                 <p className="mt-2 text-sm text-text-secondary">

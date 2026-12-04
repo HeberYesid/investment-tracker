@@ -8,6 +8,7 @@ export type NavigationLabel = {
 export const navigationStrings = {
   name: "Navegación principal",
   brand: "Investment Tracker",
+  advancedDescription: "Compara el rendimiento anual de tu cartera con el S&P 500 y el Nasdaq-100.",
 } as const;
 
 const navigationLabels: Record<Locale, NavigationLabel[]> = {

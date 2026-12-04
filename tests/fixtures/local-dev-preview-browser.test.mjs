@@ -209,7 +209,7 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     await page.getByText(/264,00/).first().waitFor();
     await visit("/avanzado");
     const table = page.getByRole("table", { name: "Rendimiento anual en USD" });
-    await table.locator("tbody tr td:first-of-type").filter({ hasText: /^0\s*%$/ }).first().waitFor();
+    await table.getByTestId("annual-return-portfolio").filter({ hasText: /^0\s*%$/ }).first().waitFor();
     assert.deepEqual(await table.getByRole("columnheader").allTextContents(), ["Año", "Mi portafolio", "S&P 500", "Nasdaq-100"]);
     assert.ok(backend.requests.has("GET /fixtures/annual-history"));
     await visit("/trades");
@@ -219,6 +219,10 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     await visit("/trades/new");
     await page.getByRole("heading", { name: "Nueva Operación", exact: true }).waitFor();
     await page.locator('input[name="quantity"]').waitFor();
+    await page.getByLabel("Comisión (USD)", { exact: true }).waitFor();
+    await page.getByLabel("Moneda", { exact: true }).selectOption("COP");
+    await page.getByLabel("Comisión (COP)", { exact: true }).waitFor();
+    await page.getByLabel("Precio unitario (COP)", { exact: true }).waitFor();
     await page.goBack({ waitUntil: "load", timeout: 60_000 });
     await page.waitForURL(`${origin}/trades`, { timeout: 60_000, waitUntil: "commit" });
     await Promise.all([
@@ -228,11 +232,26 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     await page.getByRole("heading", { name: "Editar Operación", exact: true }).waitFor();
     assert.equal(await page.locator('input[name="quantity"]').inputValue(), "2");
     assert.equal(await page.locator('input[name="ticker"]').inputValue(), "SINT");
-    await visit("/import");
-    await page.getByRole("heading", { name: "Importar CSV", exact: true }).waitFor();
-    await page.getByRole("button", { name: /Trii/ }).click();
-    await page.locator('input[type="file"]').waitFor({ state: "attached" });
-    await page.getByRole("heading", { name: /Cargar archivo.*Trii/ }).waitFor();
+    const historyUrl = `${origin}/api/v1/imports/history`;
+    const { promise: historyRelease, resolve: releaseHistory } = Promise.withResolvers();
+    const holdHistory = async (route) => {
+      await historyRelease;
+      await route.continue().catch(() => {});
+    };
+    await page.route(historyUrl, holdHistory);
+    try {
+      await visit("/import");
+      await page.getByRole("heading", { name: "Importar operaciones", exact: true }).waitFor();
+      await page.getByRole("button", { name: /Trii/ }).click();
+      await page.locator('input[type="file"]').waitFor({ state: "attached" });
+      await page.getByRole("heading", { name: /Cargar archivo.*Trii/ }).waitFor();
+      await page.getByRole("heading", { name: "Historial de importaciones" }).waitFor();
+      await page.getByRole("status").filter({ hasText: "Cargando historial de importaciones" }).waitFor();
+    } finally {
+      releaseHistory();
+      await page.unroute(historyUrl, holdHistory);
+    }
+    await page.getByText("No hay importaciones realizadas", { exact: true }).waitFor();
     await visit("/settings/members");
     await page.getByText("owner@example.test", { exact: true }).waitFor();
     await page.locator('form input[type="email"]').waitFor();
@@ -245,6 +264,119 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
   } catch (error) {
     const text = await page.locator("body").innerText({ timeout: 2000 }).catch(() => "sin DOM");
     throw new Error(`Pantalla ${new URL(page.url()).pathname}: ${text.slice(0, 1500)}. Backend: ${[...backend.requests].join(", ")}. Navegador: ${[...failures].join(", ")}`, { cause: error });
+  } finally {
+    await preview.close();
+  }
+});
+
+test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000 }, async () => {
+  const { startPreview } = await import("../../scripts/dev-preview.mjs");
+  const preview = await startPreview({ headless: true, charts: true });
+  const { page, origin } = preview;
+  const tradeQueries = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/v1/trades" && request.method() === "GET") tradeQueries.push(url.searchParams);
+  });
+  const assertFits = async () => {
+    const heading = page.getByRole("heading", { level: 1 });
+    await heading.waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), new URL(page.url()).pathname);
+  };
+  try {
+    await page.setViewportSize({ width: 320, height: 850 });
+    await page.goto(`${origin}/trades`);
+    await page.getByText("SINT", { exact: true }).waitFor();
+    await page.getByText("15.000", { exact: true }).waitFor();
+    const includeSmallTrades = page.getByRole("checkbox", { name: "Incluir operaciones de menos de 1 USD" });
+    assert.ok(await includeSmallTrades.isVisible(), "el filtro de importe se puede usar sin abrir Filtros");
+    assert.equal(await includeSmallTrades.isChecked(), false);
+    const total = page.getByText("Total (USD)", { exact: true }).first().locator("+ dd");
+    assert.ok(await total.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length === 1;
+    }), "el importe completo de la operación cabe en una línea a 320 px");
+    await page.goto(origin);
+    const chart = page.getByTestId("evolution-chart");
+    const range = chart.getByRole("group", { name: "Rango del gráfico" });
+    await range.getByText("Las fechas solo cambian el gráfico.", { exact: true }).waitFor();
+    assert.ok(await page.getByTestId("summary-cards").evaluate((element) =>
+      Boolean(element.compareDocumentPosition(document.querySelector('[data-testid="evolution-chart"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    await assertFits();
+    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+    assert.equal(await nav.getByRole("link", { name: "Resumen" }).getAttribute("aria-current"), "page");
+    const theme = page.getByTestId("theme-toggle-fab");
+    assert.equal(await theme.innerText(), "Tema");
+    assert.match(await theme.getAttribute("aria-label"), /Tema del sistema activo/);
+    await theme.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    assert.match(await theme.getAttribute("aria-label"), /Tema oscuro activo/);
+    for (const name of ["Salir", "Resumen", "Avanzado", "Operaciones"]) {
+      await page.keyboard.press("Tab");
+      const control = name === "Salir" ? page.getByRole("button", { name }) : nav.getByRole("link", { name });
+      assert.ok(await control.evaluate((element) => element.matches(":focus-visible") && getComputedStyle(element).outlineStyle !== "none"), name);
+    }
+    await page.keyboard.press("Enter");
+    await page.waitForURL(`${origin}/trades`, { waitUntil: "commit" });
+    await page.getByText("SINT", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Filtros" }).click();
+    assert.equal(tradeQueries.length, 0, "el listado inicial ya llega desde el servidor");
+    const filtered = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1/trades" && url.searchParams.get("trade_type") === "BUY";
+    });
+    await page.getByLabel("Tipo de operación").selectOption("BUY");
+    assert.equal((await filtered).status(), 200);
+    await page.getByText("SINT", { exact: true }).waitFor();
+    assert.equal(tradeQueries.at(-1).get("min_total_usd"), "1");
+    const withoutMinimum = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1/trades" && !url.searchParams.has("min_total_usd");
+    });
+    await includeSmallTrades.focus();
+    await page.keyboard.press("Space");
+    assert.equal((await withoutMinimum).status(), 200);
+    assert.equal(tradeQueries.at(-1).get("trade_type"), "BUY");
+    assert.equal(await includeSmallTrades.isChecked(), true);
+    assert.ok(await includeSmallTrades.evaluate((element) => document.activeElement === element));
+    const withMinimum = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1/trades" && url.searchParams.get("min_total_usd") === "1";
+    });
+    await page.keyboard.press("Space");
+    assert.equal((await withMinimum).status(), 200);
+    assert.equal(await includeSmallTrades.isChecked(), false);
+    await page.getByText("SINT", { exact: true }).waitFor();
+    await assertFits();
+
+    for (const path of ["/avanzado", "/trades/new", "/trades/50000000-0000-4000-8000-000000000001/edit", "/import", "/settings/members"]) {
+      await page.goto(origin + path);
+      assert.equal(new URL(page.url()).pathname, path);
+      await assertFits();
+    }
+    await page.goto(`${origin}/import`);
+    await page.getByRole("button", { name: /Trii/ }).focus();
+    await page.keyboard.press("Enter");
+    const uploadHeading = page.getByRole("heading", { name: /Cargar archivo.*Trii/ });
+    await page.waitForFunction(() => document.activeElement?.matches("h2[tabindex='-1']"));
+    assert.ok(await uploadHeading.evaluate((element) => document.activeElement === element));
+    const file = page.getByLabel("Seleccionar archivo");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    assert.ok(await file.evaluate((element) => element.matches(":focus-visible") && getComputedStyle(element.closest("label")).outlineStyle !== "none"));
+    const fxRate = page.getByRole("spinbutton", { name: "TRM (1 USD a COP)" });
+    const fxHelp = await fxRate.getAttribute("aria-describedby");
+    assert.ok(fxHelp);
+    assert.match(await page.locator(`#${fxHelp}`).innerText(), /una sola tasa por archivo/i);
+    await assertFits();
+    await page.context().clearCookies();
+    await page.goto(`${origin}/trades`);
+    await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === "/trades");
+    await page.getByLabel("Correo electrónico").waitFor();
+    await assertFits();
   } finally {
     await preview.close();
   }

@@ -76,9 +76,7 @@ describe("TradesPageClient role-aware UI", () => {
       <TradesPageClient portfolioId="test-portfolio" initialData={initialData} canWrite={false} />,
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      /no puedes crear ni editar operaciones/i,
-    );
+    expect(screen.getByText(/no puedes crear ni editar operaciones/i)).toHaveAttribute("role", "status");
   });
 
   it("does not render the read-only toast by default", () => {

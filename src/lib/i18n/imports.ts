@@ -1,20 +1,30 @@
 export const importLabels = {
   es: {
-    title: "Importar CSV",
+    title: "Importar operaciones",
     description:
       "Importa operaciones desde los extractos de tus brókeres. Revisa y confirma cada importación.",
     selectBroker: "Seleccionar bróker",
+    selectBrokerHelp: "Elige el bróker que generó el extracto.",
+    stepsLabel: "Pasos de importación",
+    stepComplete: "Completado",
+    steps: ["Bróker", "Archivo", "Revisar", "Confirmar"],
     uploadFile: "Cargar archivo",
-    dragDrop: "Arrastra y suelta tu archivo aquí, o haz clic para seleccionarlo",
+    dragDrop: "Seleccionar archivo",
     fileSelected: "Archivo seleccionado",
     fileFormat: "Formatos aceptados",
     purchaseDate: "Fecha de compra",
     purchaseDateHelp: "Se usará para todas las posiciones del portafolio",
     fxRate: "TRM (1 USD a COP)",
     fxRatePlaceholder: "Ej: 3900",
-    fxRateHelp:
-      "Cuántos COP equivalen a 1 USD. Requerido para brókeres colombianos (Trii, eTrading Bancolombia).",
+    fxRateHelpTrii:
+      "Usa la TRM vigente el día de la operación. Se aplica una sola tasa por archivo; si hay tasas distintas, separa el extracto por tasa antes de importar.",
+    fxRateHelpEtrading:
+      "Usa la TRM vigente en la fecha de compra indicada. Se aplicará a todas las posiciones de este archivo.",
     preview: "Vista previa",
+    previewFileRequired: "Selecciona un archivo para ver las operaciones antes de importar.",
+    previewRequirementsCop: "Selecciona el archivo e ingresa la TRM para revisar las operaciones en COP.",
+    previewRequirementsEtrading: "Selecciona el archivo, ingresa la TRM e indica la fecha de compra.",
+    previewMissingFx: "Ingresa la TRM para que las operaciones en COP se puedan importar.",
     previewing: "Analizando archivo...",
     previewDescription:
       "Revisa las operaciones detectadas. Las filas con errores no se importarán.",
@@ -58,6 +68,7 @@ export const importLabels = {
     cancel: "Cancelar",
     back: "Volver",
     history: "Historial de importaciones",
+    historyLoading: "Cargando historial de importaciones…",
     noHistory: "No hay importaciones realizadas",
     noHistoryDescription:
       "Importa tu primer archivo para comenzar a ver el historial.",

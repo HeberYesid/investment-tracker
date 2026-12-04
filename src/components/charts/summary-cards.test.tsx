@@ -10,6 +10,15 @@ const summary = { ledgerStatus: "complete" as const, ledgerIssues: [], hasActive
 
 afterEach(() => vi.useRealTimers());
 
+it("distingue la fecha del cálculo de la fecha de las cotizaciones", () => {
+  const { rerender } = render(<SummaryCards summary={{ ...summary, valuationDate: "2026-06-17" }} />);
+  const date = screen.getByText("17 de junio de 2026");
+  expect(date).toHaveAttribute("datetime", "2026-06-17");
+  expect(date.parentElement).toHaveTextContent("Valoración calculada el 17 de junio de 2026 (UTC), con los precios disponibles.");
+  rerender(<SummaryCards summary={{ ...summary, equityUsd: null, valuationDate: "2026-06-17" }} />);
+  expect(screen.queryByText("17 de junio de 2026")).not.toBeInTheDocument();
+});
+
 it("informa última actualización, motivo y próximo intento", () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-06-17T22:00:00Z"));

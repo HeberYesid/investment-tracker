@@ -7,6 +7,7 @@ import { useForm, useWatch, type Control } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { getTradeLabels } from "@/lib/i18n/trades";
 import { BROKER_SEEDS } from "@/lib/reference/brokers";
 import { TRADE_TYPES, SUPPORTED_CURRENCIES, TradeQuantityInput, hasValidTradeFx, isCopToUsdRate, normalizeTradeFx } from "@/lib/validations/trades";
@@ -69,7 +70,7 @@ function formatDate(value: string | null): string {
 }
 
 const inputClass =
-  "h-11 w-full rounded-xl border border-border-subtle bg-surface px-3 text-sm text-text-primary placeholder:text-text-subtle focus:border-border-default focus:outline-none focus:ring-2 focus:ring-focus-ring";
+  "min-h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-3 text-base text-text-primary placeholder:text-text-muted read-only:bg-surface-soft sm:text-sm";
 const labelClass = "block text-sm font-medium text-text-secondary";
 
 export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
@@ -97,6 +98,8 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
   });
   const tickerValue = useWatch({ control, name: "ticker" });
   const tradeType = useWatch({ control, name: "trade_type" });
+  const tradeDate = useWatch({ control, name: "trade_date" });
+  const currency = useWatch({ control, name: "currency_original" });
   const quantityHintId = useId();
   const quantityMessage = errors.quantity?.message ?? (tradeType === "FEE" ? labels.feeQuantityZero : undefined);
   const tickerField = register("ticker");
@@ -111,7 +114,7 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
   return (
     <form
       onSubmit={submit}
-      className="space-y-5 rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-border-subtle sm:p-6"
+      className="app-panel grid w-full max-w-3xl gap-x-5 gap-y-4 p-4 sm:grid-cols-2 sm:p-6"
     >
       <div className="space-y-1.5">
         <label htmlFor="trade_type" className={labelClass}>
@@ -139,9 +142,9 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
         <label htmlFor="trade_date" className={labelClass}>
           {labels.tradeDate}
         </label>
-        <input
+        <DateInput
           id="trade_date"
-          type="date"
+          date={tradeDate}
           {...register("trade_date")}
           className={inputClass}
         />
@@ -199,15 +202,15 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
         )}
       </div>
 
-      {mode === "create" && ticker.success && <div className="space-y-2" key={tickerValue}>
+      {mode === "create" && ticker.success && <div className="min-w-0 space-y-2 sm:col-span-2" key={tickerValue}>
         <ReferenceSearch tickers={[ticker.data]} onLoad={setReferences} />
         <ReferenceChoice group={references.find(({ ticker: key }) => key === ticker.data)} required
           onChange={(decision) => { setValue("asset_reference", decision ?? undefined); setChoiceError(false); }} />
-        {choiceError && <p role="alert" className="text-sm text-red-600">{errorMessages.assetReferenceChoice}</p>}
+        {choiceError && <p role="alert" className="text-sm text-loss">{errorMessages.assetReferenceChoice}</p>}
       </div>}
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
+      <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:gap-5">
+        <div className="min-w-0 space-y-1.5">
           <label htmlFor="quantity" className={labelClass}>
             {labels.quantity}
           </label>
@@ -228,9 +231,9 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
           )}
         </div>
 
-        <div className="space-y-1.5">
+        <div className="min-w-0 space-y-1.5">
           <label htmlFor="price_original" className={labelClass}>
-            {labels.price}
+            {labels.unitPriceCurrency(currency)}
           </label>
           <input
             id="price_original"
@@ -257,7 +260,7 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
 
       <div className="space-y-1.5">
         <label htmlFor="commission_original" className={labelClass}>
-          {labels.commission}
+          {labels.commissionCurrency(currency)}
         </label>
         <input
           id="commission_original"
@@ -273,8 +276,8 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
         )}
       </div>
 
-      <div className="flex gap-3 pt-2">
-        <Button type="submit" disabled={isSubmitting} className="flex-1">
+      <div className="flex flex-wrap gap-3 border-t border-border-subtle pt-4 sm:col-span-2">
+        <Button type="submit" disabled={isSubmitting} className="flex-1 sm:flex-none">
           {isSubmitting ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />

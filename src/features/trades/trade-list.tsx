@@ -21,12 +21,15 @@ const typeBadgeClasses: Record<TradeDTO["trade_type"], string> = {
 const currencyFormatter = new Intl.NumberFormat("es-CO", {
   style: "currency",
   currency: "USD",
+  currencyDisplay: "code",
 });
+const quantityFormatter = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 8 });
 
 const dateFormatter = new Intl.DateTimeFormat("es", {
   day: "numeric",
   month: "short",
   year: "numeric",
+  timeZone: "UTC",
 });
 
 interface TradeRowProps {
@@ -41,95 +44,88 @@ interface TradeRowProps {
 function TradeRowImpl({ trade, onEdit, onDelete, canWrite, selected, onSelect }: TradeRowProps) {
   const dateFormatted = dateFormatter.format(new Date(trade.trade_date));
   const totalUsd = Number(trade.total_invested_usd);
-  const totalClass =
-    totalUsd >= 0
-      ? "text-text-primary"
-      : "text-red-600 dark:text-red-400";
+  const totalClass = totalUsd >= 0 ? "text-text-primary" : "text-loss";
 
   return (
     <article
-      className="rounded-2xl bg-surface p-4 shadow-sm ring-1 ring-border-subtle"
+      className="grid min-w-0 gap-3 border-b border-border-subtle px-3.5 py-3 last:border-b-0 sm:px-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_auto] lg:items-center lg:gap-5"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2 lg:flex-col">
+        <div className="flex min-w-0 items-center gap-2">
           {onSelect && (
-            <input
-              type="checkbox"
-              checked={selected ?? false}
-              onChange={(e) => onSelect(trade.id, e.target.checked)}
-              className="h-4 w-4 rounded accent-primary-600"
-            />
+            <label className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-surface-muted pointer-coarse:size-11">
+              <input
+                type="checkbox"
+                aria-label={labels.selectTrade(trade.ticker ?? labels.referenceUnavailable)}
+                checked={selected ?? false}
+                onChange={(e) => onSelect(trade.id, e.target.checked)}
+                className="size-4 accent-action-primary"
+              />
+            </label>
           )}
-          <span
-            className={cn(
-              "inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-              typeBadgeClasses[trade.trade_type],
-            )}
-          >
-            {labels[trade.trade_type]}
-          </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-text-primary">
+            <p className="wrap-anywhere text-base font-semibold text-text-primary">
               {trade.ticker ?? "—"}
             </p>
             {trade.asset_name && trade.asset_name !== trade.ticker && (
-              <p className="truncate text-xs text-text-muted">
+              <p className="wrap-anywhere text-xs text-text-muted">
                 {trade.asset_name}
               </p>
             )}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-0.5">
-          <span className="text-xs text-text-muted">{dateFormatted}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-text-muted">
+          <span className={cn("rounded-md px-2 py-0.5 font-semibold", typeBadgeClasses[trade.trade_type])}>
+            {labels[trade.trade_type]}
+          </span>
+          <time dateTime={trade.trade_date}>{dateFormatted}</time>
           {trade.broker_name && (
-            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
+            <span className="wrap-anywhere font-medium text-text-secondary">
               {trade.broker_name}
             </span>
           )}
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
-        <div>
-          <span className="text-text-muted">{labels.quantity}</span>
-          <p className="font-medium text-text-primary">{trade.quantity}</p>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-lg bg-surface-soft px-3 py-2.5 text-sm tabular-nums sm:grid-cols-[1fr_1fr_1.3fr] lg:bg-transparent lg:px-0">
+        <div className="min-w-0">
+          <dt className="text-xs text-text-muted">{labels.quantity}</dt>
+          <dd className="wrap-anywhere font-semibold text-text-primary">{quantityFormatter.format(trade.quantity)}</dd>
         </div>
-        <div>
-          <span className="text-text-muted">{labels.price}</span>
-          <p className="font-medium text-text-primary">
+        <div className="min-w-0">
+          <dt className="text-xs text-text-muted">{labels.price}</dt>
+          <dd className="wrap-anywhere font-semibold text-text-primary">
             {currencyFormatter.format(Number(trade.price_usd))}
-          </p>
+          </dd>
         </div>
-        <div>
-          <span className="text-text-muted">{labels.total}</span>
-          <p className={cn("font-medium", totalClass)}>
+        <div className="col-span-2 flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-border-subtle pt-2.5 sm:col-span-1 sm:block sm:border-0 sm:pt-0">
+          <dt className="text-xs font-medium text-text-secondary">{labels.total}</dt>
+          <dd className={cn("font-semibold sm:wrap-anywhere", totalClass)}>
             {currencyFormatter.format(Math.abs(totalUsd))}
-          </p>
+          </dd>
         </div>
-      </div>
+      </dl>
 
-      <div className="mt-3 flex justify-end gap-2 border-t border-border-subtle pt-3">
-        {canWrite && (
-          <>
-            <button
-              type="button"
-              onClick={() => onEdit(trade.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-surface-muted hover:text-text-primary"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              {labels.edit}
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete(trade.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {labels.delete}
-            </button>
-          </>
-        )}
-      </div>
+      {canWrite && (
+        <div className="flex flex-wrap justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => onEdit(trade.id)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-accent hover:bg-accent-soft"
+          >
+            <Pencil className="size-3.5" aria-hidden="true" />
+            {labels.edit}
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(trade.id)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-loss hover:bg-red-50 dark:hover:bg-red-950/30"
+          >
+            <Trash2 className="size-3.5" aria-hidden="true" />
+            {labels.delete}
+          </button>
+        </div>
+      )}
     </article>
   );
 }
@@ -156,7 +152,7 @@ interface TradeListProps {
 export function TradeList({ trades, onEdit, onDelete, canWrite, selectedIds, onSelect }: TradeListProps) {
   if (trades.length === 0) {
     return (
-      <div className="rounded-3xl bg-surface p-8 text-center shadow-sm ring-1 ring-border-subtle">
+      <div className="app-panel p-6 sm:p-8">
         <p className="text-lg font-semibold text-text-primary">
           {labels.noTrades}
         </p>
@@ -168,7 +164,7 @@ export function TradeList({ trades, onEdit, onDelete, canWrite, selectedIds, onS
   }
 
   return (
-    <div className="space-y-3">
+    <div className="app-panel">
       {trades.map((trade) => (
         <TradeRow
           key={trade.id}

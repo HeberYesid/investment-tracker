@@ -1,6 +1,7 @@
 export const tradeLabels = {
   es: {
     tradesTitle: "Operaciones",
+    tradesDescription: "Consulta y filtra los movimientos de tu portafolio.",
     selectBroker: "Seleccionar bróker",
     newTrade: "Nueva Operación",
     editTrade: "Editar Operación",
@@ -13,8 +14,10 @@ export const tradeLabels = {
     ticker: "Ticker",
     quantity: "Cantidad",
     price: "Precio",
+    unitPriceCurrency: (currency: string) => `Precio unitario (${currency})`,
     currency: "Moneda",
     commission: "Comisión",
+    commissionCurrency: (currency: string) => `Comisión (${currency})`,
     fxRate: "Tasa de cambio (a USD)",
     fxRateFresh: "Tasa actualizada",
     fxRateStale: "Tasa desactualizada",
@@ -55,6 +58,11 @@ export const tradeLabels = {
     allSources: "Todos los orígenes",
     search: "Buscar...",
     filters: "Filtros",
+    selectTrade: (ticker: string) => `Seleccionar operación: ${ticker}`,
+    selectAll: "Seleccionar todo",
+    visibleCount: (count: number) => count === 1 ? "1 operación visible" : `${count} operaciones visibles`,
+    noVisibleTrades: "Sin operaciones para mostrar",
+    includeSmallTrades: (threshold: number) => `Incluir operaciones de menos de ${threshold} USD`,
 
     required: "Este campo es requerido",
     invalidDate: "Fecha inválida",

@@ -34,11 +34,11 @@ export function PortfolioSelector({ activeId, options }: Props) {
   }
 
   if (options.length === 1) {
-    return <p className="px-2 text-sm text-text-secondary">{labels.active}: {options[0].portfolio.name} · {labels.roles[options[0].role]}</p>;
+    return <p className="wrap-anywhere text-sm font-medium text-text-secondary"><span className="sr-only">{labels.active}: </span>{options[0].portfolio.name} · {labels.roles[options[0].role]}</p>;
   }
 
   return (
-    <form onSubmit={submit} method="post" action="/api/v1/portfolio/active" className="flex flex-wrap items-end gap-2 px-2">
+    <form onSubmit={submit} method="post" action="/api/v1/portfolio/active" className="flex flex-wrap items-end gap-2">
       <div className="grid min-w-0 flex-1 gap-1 sm:max-w-xs">
         <label htmlFor={id} className="text-sm font-medium text-text-secondary">{labels.active}</label>
         <select id={id} name="portfolio_id" defaultValue={activeId} disabled={pending}
