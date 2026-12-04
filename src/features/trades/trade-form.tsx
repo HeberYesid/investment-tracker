@@ -260,7 +260,7 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
 
       <div className="space-y-1.5">
         <label htmlFor="commission_original" className={labelClass}>
-          {labels.commission}
+          {labels.commissionCurrency(currency)}
         </label>
         <input
           id="commission_original"

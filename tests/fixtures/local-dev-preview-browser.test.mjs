@@ -219,6 +219,10 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     await visit("/trades/new");
     await page.getByRole("heading", { name: "Nueva Operación", exact: true }).waitFor();
     await page.locator('input[name="quantity"]').waitFor();
+    await page.getByLabel("Comisión (USD)", { exact: true }).waitFor();
+    await page.getByLabel("Moneda", { exact: true }).selectOption("COP");
+    await page.getByLabel("Comisión (COP)", { exact: true }).waitFor();
+    await page.getByLabel("Precio unitario (COP)", { exact: true }).waitFor();
     await page.goBack({ waitUntil: "load", timeout: 60_000 });
     await page.waitForURL(`${origin}/trades`, { timeout: 60_000, waitUntil: "commit" });
     await Promise.all([
@@ -299,10 +303,13 @@ test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000
     const nav = page.getByRole("navigation", { name: "Navegación principal" });
     assert.equal(await nav.getByRole("link", { name: "Resumen" }).getAttribute("aria-current"), "page");
     const theme = page.getByTestId("theme-toggle-fab");
+    assert.equal(await theme.innerText(), "Tema");
+    assert.match(await theme.getAttribute("aria-label"), /Tema del sistema activo/);
     await theme.focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    assert.match(await theme.getAttribute("aria-label"), /Tema oscuro activo/);
     for (const name of ["Salir", "Resumen", "Avanzado", "Operaciones"]) {
       await page.keyboard.press("Tab");
       const control = name === "Salir" ? page.getByRole("button", { name }) : nav.getByRole("link", { name });

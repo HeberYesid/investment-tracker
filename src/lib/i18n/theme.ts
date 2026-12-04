@@ -1,5 +1,6 @@
 export const themeLabels = {
   es: {
+    control: "Tema",
     toggleToLight: "Cambiar a tema claro",
     toggleToDark: "Cambiar a tema oscuro",
     toggleToSystem: "Usar tema del sistema",

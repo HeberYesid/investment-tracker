@@ -17,6 +17,7 @@ export const tradeLabels = {
     unitPriceCurrency: (currency: string) => `Precio unitario (${currency})`,
     currency: "Moneda",
     commission: "Comisión",
+    commissionCurrency: (currency: string) => `Comisión (${currency})`,
     fxRate: "Tasa de cambio (a USD)",
     fxRateFresh: "Tasa actualizada",
     fxRateStale: "Tasa desactualizada",
