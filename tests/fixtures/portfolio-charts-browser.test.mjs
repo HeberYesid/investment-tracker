@@ -70,13 +70,16 @@ test("gráficas con una cartera sintética en Chromium", { timeout: 170_000 }, a
     const svg = evolution.locator("svg.recharts-surface");
     await expect(svg).toBeVisible();
     async function expectAxisInside() {
-      const inside = await svg.evaluate((element) => {
+      const ticks = await svg.evaluate((element) => {
         const bounds = element.getBoundingClientRect();
         const labels = [...element.querySelectorAll(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value")];
-        return labels.some((text) => /[1-9]\.\d{3}\.\d{3}/.test(text.textContent)) &&
-          labels.every((text) => text.getBoundingClientRect().left >= bounds.left);
+        return labels.map((text) => {
+          const box = text.getBoundingClientRect();
+          return { text: text.textContent, inside: box.left >= bounds.left && box.right <= bounds.right, offset: box.left - bounds.left };
+        });
       });
-      assert.ok(inside, "El eje debe mostrar completas las cifras de más de un millón");
+      assert.ok(ticks.some(({ text }) => /[1-9](?:,\d+)?\s+M$/.test(text)) && ticks.every(({ inside }) => inside),
+        `El eje debe mostrar las marcas en millones sin recortes: ${JSON.stringify(ticks)}`);
     }
     await expect.poll(async () => svg.locator(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value").count()).toBeGreaterThan(0);
     await expectAxisInside();

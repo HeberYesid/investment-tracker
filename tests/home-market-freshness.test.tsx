@@ -18,12 +18,14 @@ vi.mock("@/features/dashboard/sync-now-button", () => ({ SyncNowButton: () => nu
 
 import Home from "@/app/page";
 
+const props = { searchParams: Promise.resolve({}) };
+
 beforeEach(() => { vi.resetAllMocks(); });
 
 describe("frescura de mercado en la home", () => {
   it("la demo pública no invoca la lectura de frescura autenticada", async () => {
     portfolio.mockResolvedValue({ kind: "anonymous" });
-    expect(renderToStaticMarkup(await Home())).toContain("<main");
+    expect(renderToStaticMarkup(await Home(props))).toContain("<main");
     expect(getClient).not.toHaveBeenCalled();
     expect(getFreshness).not.toHaveBeenCalled();
   });
@@ -32,13 +34,13 @@ describe("frescura de mercado en la home", () => {
     const userClient = { rpc: vi.fn() };
     portfolio.mockResolvedValue({ kind: "active", portfolio: { role: "VIEWER" }, supabase: userClient });
     getFreshness.mockResolvedValue({ lastSyncFinishedAt: "2025-01-16T00:00:00Z" });
-    expect(renderToStaticMarkup(await Home())).toContain("<main");
+    expect(renderToStaticMarkup(await Home(props))).toContain("<main");
     expect(getFreshness.mock.calls).toEqual([[userClient]]);
   });
 
   it.each(["no-membership", "error"])("muestra un estado propio sin cargar datos cuando el contexto es %s", async (kind) => {
     portfolio.mockResolvedValue({ kind });
-    expect(renderToStaticMarkup(await Home())).toContain(kind === "error" ? "No se pudo cargar tu portafolio" : "No tienes un portafolio activo");
+    expect(renderToStaticMarkup(await Home(props))).toContain(kind === "error" ? "No se pudo cargar tu portafolio" : "No tienes un portafolio activo");
     expect(getFreshness).not.toHaveBeenCalled();
   });
 });

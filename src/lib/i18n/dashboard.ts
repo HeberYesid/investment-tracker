@@ -1,8 +1,13 @@
 export const dashboardLabels = {
   es: {
-    pageTitle: "Tu portafolio consolidado",
-    pageSubtitle:
-      "Registra operaciones, importa CSV y mide tu rentabilidad en USD.",
+    pageTitle: "Resumen del portafolio",
+    pageSubtitle: "Valor y evolución de tus posiciones en dólares.",
+    valuationTitle: "Valoración y evolución",
+    valuationCurrent: "Valoración actual",
+    rangeDescription: "El rango se aplica a la evolución.",
+    rangeFrom: "Desde",
+    rangeTo: "Hasta",
+    rangeClear: "Limpiar",
     pageTitleAdvanced: "An\u00e1lisis avanzado del portafolio",
     annualBenchmark: {
       title: "Rendimiento anual en USD",
@@ -45,10 +50,11 @@ export const dashboardLabels = {
     staleBannerDetail:
       "{tickers} \u2014 estas cotizaciones tienen m\u00e1s de 2 horas sin actualizarse. Los totales podr\u00edan no reflejar el precio m\u00e1s reciente.",
 
-    kpiEquity: "Equity total",
+    kpiEquity: "Valor del portafolio",
     kpiInvested: "Capital invertido",
-    kpiPnl: "Ganancia / P\u00e9rdida",
-    kpiReturn: "Rentabilidad",
+    kpiPnl: "Ganancia / pérdida",
+    kpiReturn: "Rentabilidad simple",
+    usdCurrency: "Dólares estadounidenses (USD)",
     metricUnavailable: "No disponible",
     ledgerUnavailable: "No se puede calcular con los datos disponibles.",
     ledgerPartial: "Las filas disponibles no representan el total de la cartera.",
@@ -60,11 +66,14 @@ export const dashboardLabels = {
     monthly: {
       title: "Resumen mensual",
       period: "Período (UTC)",
+      rangeSeparator: " al ",
+      utc: " (UTC)",
       openingValue: "Valor inicial",
       closingValue: "Valor final",
-      atClose: "Cierre del",
+      atClose: "cierre del",
       change: "Cambio de valor",
       activity: "Actividad registrada",
+      details: "Ver fechas de cierre y actividad",
       tradeTypes: {
         BUY: "Compras",
         SELL: "Ventas",
@@ -87,12 +96,14 @@ export const dashboardLabels = {
       },
     },
     noOpenCost: "Sin costo abierto",
-    simpleReturnHint: "Porcentaje simple sobre el costo abierto. No equivale al retorno anual ni al TWR.",
+    simpleReturnHint: "Sobre el costo de las posiciones abiertas. No es rentabilidad anual ni retorno ponderado por tiempo (TWR).",
     noValue: "—",
 
     evolutionTitle: "Evoluci\u00f3n del portafolio",
     evolutionEmpty: "A\u00fan no hay datos de evoluci\u00f3n.",
     evolutionPartial: "Mes en curso · corte parcial",
+    evolutionCutoff: "corte parcial",
+    evolutionUnits: "Valores en USD",
     evolutionGap: "Hay cortes sin valoración disponible.",
     evolutionMarket: "Cotización de mercado",
     evolutionEstimated: "Estimación con precios de operaciones",
@@ -190,8 +201,9 @@ export const dashboardLabels = {
 
     relativeTimeFallback: "reci\u00e9n",
 
-    loadingDashboard: "Cargando dashboard...",
-    errorLoading: "Error al cargar el dashboard",
+    loadingDashboard: "Cargando el portafolio…",
+    loadingEvolution: "Cargando la evolución…",
+    errorLoading: "No se pudo cargar el portafolio.",
     retry: "Reintentar",
 
     demoBannerTitle: "Est\u00e1s viendo un portafolio de demostraci\u00f3n",

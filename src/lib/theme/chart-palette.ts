@@ -7,6 +7,7 @@ export type ChartPalette = {
   surface: string;
   surfaceBorder: string;
   primary: string;
+  evolution: string;
   primaryFillFrom: string;
   primaryFillTo: string;
   benchmark: string;
@@ -51,6 +52,7 @@ export const lightChartPalette: ChartPalette = {
   surface: "#ffffff",
   surfaceBorder: "#e2e8f0",
   primary: "#0f172a",
+  evolution: "#4352c5",
   primaryFillFrom: "#0f172a",
   primaryFillTo: "#0f172a",
   benchmark: "#047857",
@@ -69,6 +71,7 @@ export const darkChartPalette: ChartPalette = {
   surface: "#131a26",
   surfaceBorder: "#1e293b",
   primary: "#f1f5f9",
+  evolution: "#9ea8ff",
   primaryFillFrom: "#f1f5f9",
   primaryFillTo: "#f1f5f9",
   benchmark: "#34d399",

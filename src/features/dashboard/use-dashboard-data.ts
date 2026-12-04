@@ -54,7 +54,7 @@ export function useDashboardData(
 ): DashboardDataState {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [payload, setPayload] = useState<DashboardPayload>(initial);
+  const [reloaded, setReloaded] = useState<{ source: DashboardPayload; payload: DashboardPayload } | null>(null);
 
   const reload = useCallback(async () => {
     const controller = new AbortController();
@@ -62,22 +62,22 @@ export function useDashboardData(
     setError(null);
     try {
       const aggregate = await fetchJson<DashboardAggregate>(
-        `/api/v1/dashboard/aggregate?granularity=monthly&groupBy=month${queryParams}`,
+        `/api/v1/dashboard/aggregate?granularity=monthly&groupBy=stock${queryParams}`,
         controller.signal,
       );
-      setPayload(fromAggregate(aggregate));
+      setReloaded({ source: initial, payload: fromAggregate(aggregate) });
     } catch (err) {
       if ((err as { name?: string })?.name === "AbortError") return;
       setError(err instanceof Error ? err.message : labels.errorLoading);
     } finally {
       setLoading(false);
     }
-  }, [queryParams]);
+  }, [initial, queryParams]);
 
   return {
     loading,
     error,
-    payload,
+    payload: reloaded?.source === initial ? reloaded.payload : initial,
     reload,
   };
 }

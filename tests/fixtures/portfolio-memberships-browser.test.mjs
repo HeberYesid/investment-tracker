@@ -356,10 +356,11 @@ async function assertDashboards(page, context, ticker, value) {
   assert.equal(evolution.points.at(-1)?.valueUsd, value);
   assert.deepEqual(returns.rows.map((row) => [row.label, row.actualUsd]), [[ticker, usd]]);
   assert.deepEqual(snapshot.assets.map((asset) => asset.ticker), [ticker]);
-  const formatted = new Intl.NumberFormat("es-CO", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value);
+  const formatted = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
   await page.goto(origin);
-  await page.getByRole("article").filter({ hasText: "Equity total" })
-    .getByText(formatted, { exact: true }).waitFor({ timeout: 8000 });
+  const metrics = page.getByRole("region", { name: "Valoración actual" });
+  await metrics.getByText(formatted, { exact: true }).waitFor({ timeout: 8000 });
+  await metrics.getByText("Dólares estadounidenses (USD)").waitFor();
   await page.goto(`${origin}/avanzado`);
   const table = page.getByRole("table", { name: "Rendimiento anual en USD" });
   await table.waitFor();

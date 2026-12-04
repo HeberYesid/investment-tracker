@@ -3,11 +3,12 @@ import { loadDashboardAggregate, type DashboardAggregate } from "@/lib/dashboard
 
 export const DEMO_PORTFOLIO_ID = "20000000-0000-0000-0000-000000000001";
 
-export async function loadDemoDashboardAggregate(): Promise<DashboardAggregate> {
+export async function loadDemoDashboardAggregate(range: {
+  evolutionFrom?: string;
+  evolutionTo?: string;
+} = {}): Promise<DashboardAggregate> {
   const supabase = createServiceSupabaseClient();
   return loadDashboardAggregate(DEMO_PORTFOLIO_ID, supabase, "full", {
-    evolutionGranularity: "monthly",
-    returnsGroupBy: "stock",
-    distributionDimension: "broker",
+    ...range,
   });
 }

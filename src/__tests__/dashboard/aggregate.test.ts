@@ -196,6 +196,10 @@ describe("loadDashboardAggregate", () => {
     expect(base).not.toHaveProperty("monthlySummary");
     expect(await loadDashboardAggregate(PORTFOLIO_ID, supabase, "advanced")).toEqual({ snapshot: base.snapshot });
     expect(await loadDemoDashboardAggregate()).toEqual(base);
+    const filteredDemo = await loadDemoDashboardAggregate({ evolutionFrom: "2026-04-01", evolutionTo: "2026-04-30" });
+    expect(filteredDemo.evolution?.points.map(({ date }) => date)).toEqual(["2026-04-30"]);
+    expect(filteredDemo.summary).toEqual(base.summary);
+    expect(filteredDemo).not.toHaveProperty("monthlySummary");
     expect(loadDashboardDataMock).toHaveBeenLastCalledWith(DEMO_PORTFOLIO_ID, serviceClient);
     expect(loadMonthlyClosingPricesMock).not.toHaveBeenCalled();
 

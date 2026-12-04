@@ -4,10 +4,15 @@ const options = {
   style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2,
 } as const;
 const usd = new Intl.NumberFormat("es-CO", options);
+const amount = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const signedUsd = new Intl.NumberFormat("es-CO", { ...options, signDisplay: "exceptZero" });
 
 export function formatCurrentUsd(value: string | null, signed = false) {
   // El contrato actual solo admite decimales canónicos.
   return value === null ? getDashboardLabels().metricUnavailable : (signed ? signedUsd : usd).format(value as `${number}`);
+}
+
+export function formatCurrentUsdAmount(value: string | null) {
+  return value === null ? getDashboardLabels().metricUnavailable : amount.format(value as `${number}`);
 }
