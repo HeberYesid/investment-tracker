@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Area, AreaChart, CartesianGrid, Dot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useChartExport } from "@/lib/chart-export";
 import { ChartExportButton } from "@/components/ui/chart-export-button";
@@ -13,10 +13,11 @@ import type { EvolutionResponse } from "@/lib/validations/dashboard";
 const labels = getDashboardLabels();
 const usd = new Intl.NumberFormat("es-CO", { style: "currency", currency: "USD" });
 const axis = new Intl.NumberFormat("es-CO", { notation: "compact", maximumFractionDigits: 1 });
+const millions = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
 const month = new Intl.DateTimeFormat("es-CO", { month: "short", timeZone: "UTC" });
 const monthYear = new Intl.DateTimeFormat("es-CO", { month: "short", year: "numeric", timeZone: "UTC" });
 
-export function EvolutionChart({ data, isEstimated = data.isEstimated }: { data: EvolutionResponse; isEstimated?: boolean }) {
+export function EvolutionChart({ data, isEstimated = data.isEstimated, range }: { data: EvolutionResponse; isEstimated?: boolean; range?: ReactNode }) {
   const { resolvedTheme } = useTheme();
   const palette = getChartPalette(resolvedTheme);
   const gradientId = useId();
@@ -30,6 +31,7 @@ export function EvolutionChart({ data, isEstimated = data.isEstimated }: { data:
   const lastCut = cuts.at(-1)?.date;
   const isMonthly = data.granularity === "monthly";
   const sameYear = firstCut?.slice(0, 4) === lastCut?.slice(0, 4);
+  const inMillions = data.points.some(({ valueUsd }) => valueUsd >= 1_000_000);
   const period = firstCut && lastCut && (isMonthly
     ? monthYear.formatRange(Date.parse(firstCut), Date.parse(lastCut))
     : [firstCut, lastCut].filter((date, index) => index === 0 || date !== firstCut).map((date) => formatCivilDateEs(date)).join(" – "));
@@ -42,16 +44,17 @@ export function EvolutionChart({ data, isEstimated = data.isEstimated }: { data:
   }
 
   return (
-    <section className="min-w-0 bg-surface lg:pt-2" data-testid="evolution-chart">
+    <section className="min-w-0 bg-surface" data-testid="evolution-chart">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight sm:text-xl">{labels.evolutionTitle}</h3>
-          <p className="mt-0.5 text-xs text-text-secondary">
+          <h3 className="app-panel-title">{labels.evolutionTitle}</h3>
+          <p className="mt-0.5 text-[.8125rem] text-text-secondary">
             {period && <><span data-testid="evolution-period">{period}</span> · </>}{labels.evolutionUnits}
           </p>
         </div>
         {data.points.length > 0 && <ChartExportButton exporting={exporting} onExport={exportAsPng} />}
       </header>
+      {range && <div className="mt-3 border-y border-border-subtle py-3">{range}</div>}
       {failed && <p role="alert" className="mt-2 text-sm text-text-secondary">{labels.chartExportError}</p>}
       {data.points.length > 0 ? <>
         <div className="mt-4 h-44 min-w-0 sm:h-58" ref={containerRef}>
@@ -64,13 +67,13 @@ export function EvolutionChart({ data, isEstimated = data.isEstimated }: { data:
                 </linearGradient>
               </defs>
               <CartesianGrid stroke={palette.grid} vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 12, fill: palette.axis }} tickLine={false} axisLine={false}
+               <XAxis dataKey="date" tick={{ fontSize: 13, fill: palette.axis }} tickLine={false} axisLine={false}
                 tickFormatter={(value: string) => isMonthly
                   ? (sameYear ? month : monthYear).format(Date.parse(value))
                   : formatCivilDateEs(value, true)} minTickGap={10} interval="preserveStartEnd" />
               <YAxis width="auto" domain={[0, "auto"]} niceTicks="snap125" tickCount={6}
-                tick={{ fontSize: 12, fill: palette.axis }} tickLine={false} axisLine={false}
-                tickFormatter={(value) => axis.format(value)} />
+                tick={{ fontSize: 13, fill: palette.axis }} tickLine={false} axisLine={false}
+                tickFormatter={(value: number) => inMillions && Math.abs(value) >= 10_000 ? `${millions.format(value / 1_000_000)} M` : axis.format(value)} />
               {partial && <ReferenceLine x={partial.date} stroke={palette.axis} strokeDasharray="4 4" />}
               <Tooltip formatter={(value) => value == null ? labels.metricUnavailable : usd.format(Number(value))}
                 filterNull={false} labelFormatter={detail}
@@ -86,9 +89,9 @@ export function EvolutionChart({ data, isEstimated = data.isEstimated }: { data:
         </div>
       </> : !hasGap && <p className="mt-3 text-sm text-text-muted">{labels.evolutionEmpty}</p>}
       {(data.points.length > 0 || partial || hasGap) && (
-        <div className="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1.5 border-t border-border-subtle pt-3 text-xs text-text-secondary">
+        <div className="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1.5 border-t border-border-subtle pt-3 text-[.8125rem] text-text-secondary">
           {data.points.length > 0 && <p>{isEstimated ? labels.evolutionFootnote : labels.evolutionFootnoteHistorical}</p>}
-          {partial && <p><time dateTime={partial.date}>{formatCivilDateEs(partial.date)}</time>: {labels.evolutionCutoff}</p>}
+          {partial && <p className="font-medium"><time dateTime={partial.date}>{formatCivilDateEs(partial.date)}</time> · {labels.evolutionCutoff}</p>}
           {hasGap && <p className="w-full font-medium text-text-primary">{labels.evolutionGap}</p>}
         </div>
       )}

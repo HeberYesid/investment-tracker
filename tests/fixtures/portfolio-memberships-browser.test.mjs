@@ -365,7 +365,7 @@ async function assertDashboards(page, context, ticker, value) {
   const table = page.getByRole("table", { name: "Rendimiento anual en USD" });
   await table.waitFor();
   assert.equal(await table.getByRole("rowheader", { name: new RegExp(`^${alphaHistoryDate.slice(0, 4)}`) }).count(), ticker === "ALFA" ? 1 : 0);
-  const personalReturns = await table.locator("tbody tr td:first-of-type").allTextContents();
+  const personalReturns = await table.getByTestId("annual-return-portfolio").allTextContents();
   assert.equal(personalReturns.some((value) => /^0\s*%$/.test(value)), ticker === "ALFA");
 }
 

@@ -37,7 +37,9 @@ describe("/avanzado", () => {
     expect(within(table).getAllByRole("columnheader").map((element) => element.textContent)).toEqual(["Año", "Mi portafolio", "S&P 500", "Nasdaq-100"]);
     const partial = within(table).getByRole("row", { name: /2025 Parcial/ });
     expect(partial.textContent).toContain("14/04/2025");
-    expect(within(partial).getAllByRole("cell").map((element) => element.textContent?.replace(/\s/g, ""))).toEqual(["0%", "5%", "10%"]);
+    const cells = within(partial).getAllByRole("cell");
+    expect(within(partial).getAllByTestId(/^annual-return-/).map((cell) => cell.textContent?.replace(/\s/g, ""))).toEqual(["0%", "5%", "10%"]);
+    expect(cells.map((cell) => cell.querySelector('[aria-hidden="true"]')?.textContent)).toEqual(["Mi portafolio", "S&P 500", "Nasdaq-100"]);
     expect(within(table).getAllByText("No disponible")).toHaveLength(3);
     expect(within(table).getByText("Sin corte final verificado")).toBeInTheDocument();
     expect(screen.getByText(/ambos índices reinvierten dividendos brutos/i)).toBeInTheDocument();

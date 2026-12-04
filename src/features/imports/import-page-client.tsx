@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { ArrowUpRight, Loader2, Upload, FileText, CheckCircle, XCircle, AlertTriangle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle, ChevronRight, FileText, Loader2, Upload, XCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { getImportLabels } from "@/lib/i18n/imports";
@@ -344,8 +344,11 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
         {labels.steps.map((step, index) => (
           <li key={step} aria-current={index === currentStep ? "step" : undefined}
             className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-center text-xs font-semibold text-text-muted aria-[current]:bg-accent-soft aria-[current]:text-accent sm:flex-row sm:gap-2 sm:text-sm">
-            <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-muted tabular-nums">{index + 1}</span>
+            <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-muted tabular-nums">
+              {index < currentStep ? <Check className="size-4 text-gain" /> : index + 1}
+            </span>
             <span>{step}</span>
+            {index < currentStep && <span className="sr-only">{labels.stepComplete}</span>}
           </li>
         ))}
       </ol>
@@ -384,7 +387,7 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
                     {b.defaultCurrency} · {ACCEPTED_EXTENSIONS[b.code].split(",").join(", ")}
                   </p>
                 </div>
-                <ArrowUpRight className="size-4 shrink-0 text-accent" aria-hidden="true" />
+                <ChevronRight className="size-4 shrink-0 text-accent" aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -411,10 +414,10 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
             </Button>
           </div>
 
-          <div className="mt-5">
-            <label className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border border-dashed border-border-default bg-surface-soft p-6 transition-colors hover:border-accent hover:bg-accent-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring motion-reduce:transition-none sm:p-8">
+          <div className="mt-5 grid gap-4 sm:max-w-3xl sm:grid-cols-2 sm:items-start">
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border-default bg-surface-soft p-4 transition-colors hover:border-accent hover:bg-accent-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring motion-reduce:transition-none">
               <span className="grid size-11 place-items-center rounded-lg bg-accent-soft text-accent"><Upload className="size-5" aria-hidden="true" /></span>
-              <div className="text-center">
+              <div className="min-w-0">
                 <p className="wrap-anywhere text-sm font-semibold text-text-primary">
                   {state.file ? state.file.name : labels.dragDrop}
                 </p>
@@ -432,10 +435,8 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
                 className="sr-only"
               />
             </label>
-          </div>
-
           {isCop && (
-            <div className="mt-5 space-y-1.5">
+            <div className="space-y-1.5">
               <label
                 htmlFor="fx_rate"
                 className="block text-sm font-medium text-text-secondary"
@@ -458,7 +459,7 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
           )}
 
           {isEtrading && (
-            <div className="mt-5 space-y-1.5">
+            <div className="space-y-1.5 sm:col-start-2">
               <label
                 htmlFor="purchase_date"
                 className="block text-sm font-medium text-text-secondary"
@@ -477,12 +478,15 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
               <p className="text-xs text-text-muted">{labels.purchaseDateHelp}</p>
             </div>
           )}
+          </div>
 
-          <div className="mt-5 flex gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
+            {!state.file && <p id="import-preview-file-required" className="text-sm text-text-secondary">{labels.previewFileRequired}</p>}
             <Button
               onClick={handlePreview}
               disabled={!state.file || loading}
-              className="flex-1"
+              aria-describedby={!state.file ? "import-preview-file-required" : undefined}
+              className="w-full disabled:border-border-subtle disabled:bg-surface-muted disabled:text-text-muted disabled:opacity-100 sm:ml-auto sm:w-auto"
             >
               {loading ? (
                 <>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { SummaryCards } from "@/components/charts/summary-cards";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ export type DashboardViewPayload = {
 
 const labels = getDashboardLabels();
 
-export function DashboardView({ payload }: { payload: DashboardViewPayload }) {
+export function DashboardView({ payload, range }: { payload: DashboardViewPayload; range?: ReactNode }) {
   const isEmpty =
     payload.summary?.hasActiveTrades === false && payload.summary.ledgerStatus === "complete";
 
@@ -45,6 +46,7 @@ export function DashboardView({ payload }: { payload: DashboardViewPayload }) {
             <Link href="/import">{labels.emptySecondaryCta}</Link>
           </Button>
         </div>
+        {range && <div className="mt-5">{range}</div>}
       </section>
     );
   }
@@ -55,9 +57,11 @@ export function DashboardView({ payload }: { payload: DashboardViewPayload }) {
       {payload.evolution && (
         <EvolutionChartLazy
           data={payload.evolution}
+          range={range}
           isEstimated={payload.evolution.isEstimated ?? true}
         />
       )}
+      {!payload.evolution && range}
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { useDashboardData } from "./use-dashboard-data";
 import { useDateFilters } from "./use-date-filters";
 
 const labels = getDashboardLabels();
-const dateLabelClass = "min-w-0 text-xs font-medium text-text-secondary sm:flex sm:items-center sm:gap-1.5";
+const dateLabelClass = "min-w-0 text-sm font-medium text-text-secondary sm:flex sm:items-center sm:gap-2";
 const dateInputClass = "mt-1 block h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:scheme-dark sm:mt-0 sm:w-auto";
 
 function DateFilterBar({
@@ -25,41 +25,46 @@ function DateFilterBar({
   onApply: (from: string, to: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-end gap-2">
-      <div className="grid min-w-0 basis-full grid-cols-2 gap-2 sm:flex sm:basis-auto">
-        <label className={dateLabelClass}>
-          {labels.rangeFrom}
-          <input
-            type="date"
-            name="from"
-            value={from}
-            onChange={(e) => onApply(e.target.value, to)}
-            className={dateInputClass}
-          />
-        </label>
-        <label className={dateLabelClass}>
-          {labels.rangeTo}
-          <input
-            type="date"
-            name="to"
-            value={to}
-            onChange={(e) => onApply(from, e.target.value)}
-            className={dateInputClass}
-          />
-        </label>
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-sm font-semibold text-text-primary xl:float-left xl:mr-4 xl:mb-0 xl:pt-3">{labels.rangeTitle}</legend>
+      <div className="flex min-w-0 flex-wrap items-end gap-2">
+        <div className="grid min-w-0 basis-full grid-cols-2 gap-2 sm:flex sm:basis-auto">
+          <label className={dateLabelClass}>
+            {labels.rangeFrom}
+            <input
+              type="date"
+              name="from"
+              lang="es-CO"
+              value={from}
+              onChange={(e) => onApply(e.target.value, to)}
+              className={dateInputClass}
+            />
+          </label>
+          <label className={dateLabelClass}>
+            {labels.rangeTo}
+            <input
+              type="date"
+              name="to"
+              lang="es-CO"
+              value={to}
+              onChange={(e) => onApply(from, e.target.value)}
+              className={dateInputClass}
+            />
+          </label>
+        </div>
+        {(from || to) && (
+          <Button type="button" variant="secondary" onClick={() => onApply("", "")}>
+            {labels.rangeClear}
+          </Button>
+        )}
       </div>
-      {(from || to) && (
-        <Button type="button" variant="secondary" onClick={() => onApply("", "")}>
-          {labels.rangeClear}
-        </Button>
-      )}
-    </div>
+    </fieldset>
   );
 }
 
 function DemoBanner() {
   return (
-    <section className="app-panel flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6" data-testid="demo-banner">
+    <section className="app-panel flex flex-wrap items-center justify-between gap-3 bg-accent-soft p-4 sm:px-6" data-testid="demo-banner">
       <div>
         <p className="text-sm font-semibold text-text-primary">{labels.demoBannerTitle}</p>
         <p className="mt-1 text-sm text-text-secondary">{labels.demoBannerDescription}</p>
@@ -112,20 +117,14 @@ export function DashboardPageClient({
     <>
       {isDemo && <DemoBanner />}
       <section className="app-panel min-w-0 space-y-4 p-3.5 sm:p-5 lg:p-6" aria-labelledby="valuation-heading">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2 id="valuation-heading" className="text-lg font-semibold tracking-tight sm:text-xl">{labels.valuationTitle}</h2>
-            <p className="mt-1 text-xs text-text-secondary">{labels.rangeDescription}</p>
-          </div>
-          <DateFilterBar from={filters.from} to={filters.to} onApply={filters.setFilters} />
-        </div>
+        <h2 id="valuation-heading" className="sr-only">{labels.valuationTitle}</h2>
         {(loading || filters.pending) && (
           <p className="text-sm text-text-secondary" data-testid="dashboard-reloading" role="status">
             {labels.loadingDashboard}
           </p>
         )}
         <div aria-busy={loading || filters.pending}>
-          <DashboardView payload={payload} />
+          <DashboardView payload={payload} range={<DateFilterBar from={filters.from} to={filters.to} onApply={filters.setFilters} />} />
         </div>
       </section>
     </>

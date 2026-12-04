@@ -25,7 +25,7 @@ test("Avanzado renderiza en servidor, aísla el tráfico y recupera una lectura 
     await page.goto(`${origin}/avanzado`, { timeout: 20_000 });
     const table = page.getByRole("table", { name: "Rendimiento anual en USD" });
     await expect(table.getByRole("columnheader")).toHaveText(["Año", "Mi portafolio", "S&P 500", "Nasdaq-100"]);
-    await expect(table.locator("tbody tr td:first-of-type").filter({ hasText: /^0\s*%$/ }).first()).toBeVisible();
+    await expect(table.getByTestId("annual-return-portfolio").filter({ hasText: /^0\s*%$/ }).first()).toBeVisible();
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 840 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

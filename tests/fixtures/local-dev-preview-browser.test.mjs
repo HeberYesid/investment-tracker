@@ -209,7 +209,7 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     await page.getByText(/264,00/).first().waitFor();
     await visit("/avanzado");
     const table = page.getByRole("table", { name: "Rendimiento anual en USD" });
-    await table.locator("tbody tr td:first-of-type").filter({ hasText: /^0\s*%$/ }).first().waitFor();
+    await table.getByTestId("annual-return-portfolio").filter({ hasText: /^0\s*%$/ }).first().waitFor();
     assert.deepEqual(await table.getByRole("columnheader").allTextContents(), ["Año", "Mi portafolio", "S&P 500", "Nasdaq-100"]);
     assert.ok(backend.requests.has("GET /fixtures/annual-history"));
     await visit("/trades");
@@ -229,7 +229,7 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
     assert.equal(await page.locator('input[name="quantity"]').inputValue(), "2");
     assert.equal(await page.locator('input[name="ticker"]').inputValue(), "SINT");
     await visit("/import");
-    await page.getByRole("heading", { name: "Importar CSV", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Importar operaciones", exact: true }).waitFor();
     await page.getByRole("button", { name: /Trii/ }).click();
     await page.locator('input[type="file"]').waitFor({ state: "attached" });
     await page.getByRole("heading", { name: /Cargar archivo.*Trii/ }).waitFor();
@@ -268,7 +268,18 @@ test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000
     await page.setViewportSize({ width: 320, height: 850 });
     await page.goto(`${origin}/trades`);
     await page.getByText("SINT", { exact: true }).waitFor();
+    await page.getByText("Se ocultan las operaciones de menos de 1 USD en valor absoluto.").waitFor();
+    const total = page.getByText("Total (USD)", { exact: true }).first().locator("+ dd");
+    assert.ok(await total.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length === 1;
+    }), "el importe completo de la operación cabe en una línea a 320 px");
     await page.goto(origin);
+    const chart = page.getByTestId("evolution-chart");
+    await chart.getByRole("group", { name: "Rango del gráfico" }).waitFor();
+    assert.ok(await page.getByTestId("summary-cards").evaluate((element) =>
+      Boolean(element.compareDocumentPosition(document.querySelector('[data-testid="evolution-chart"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     await assertFits();
     const nav = page.getByRole("navigation", { name: "Navegación principal" });
     assert.equal(await nav.getByRole("link", { name: "Resumen" }).getAttribute("aria-current"), "page");

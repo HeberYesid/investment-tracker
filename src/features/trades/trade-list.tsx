@@ -27,6 +27,7 @@ const dateFormatter = new Intl.DateTimeFormat("es", {
   day: "numeric",
   month: "short",
   year: "numeric",
+  timeZone: "UTC",
 });
 
 interface TradeRowProps {
@@ -50,7 +51,7 @@ function TradeRowImpl({ trade, onEdit, onDelete, canWrite, selected, onSelect }:
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2 lg:flex-col">
         <div className="flex min-w-0 items-center gap-2">
           {onSelect && (
-            <label className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-surface-muted">
+            <label className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-surface-muted pointer-coarse:size-11">
               <input
                 type="checkbox"
                 aria-label={labels.selectTrade(trade.ticker ?? labels.referenceUnavailable)}
@@ -84,7 +85,7 @@ function TradeRowImpl({ trade, onEdit, onDelete, canWrite, selected, onSelect }:
         </div>
       </div>
 
-      <dl className="grid grid-cols-3 gap-2 rounded-lg bg-surface-soft px-2.5 py-2.5 text-sm tabular-nums sm:px-3 lg:bg-transparent lg:px-0">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-lg bg-surface-soft px-3 py-2.5 text-sm tabular-nums sm:grid-cols-[1fr_1fr_1.3fr] lg:bg-transparent lg:px-0">
         <div className="min-w-0">
           <dt className="text-xs text-text-muted">{labels.quantity}</dt>
           <dd className="wrap-anywhere font-semibold text-text-primary">{trade.quantity}</dd>
@@ -95,9 +96,9 @@ function TradeRowImpl({ trade, onEdit, onDelete, canWrite, selected, onSelect }:
             {currencyFormatter.format(Number(trade.price_usd))}
           </dd>
         </div>
-        <div className="min-w-0">
-          <dt className="text-xs text-text-muted">{labels.total}</dt>
-          <dd className={cn("wrap-anywhere font-semibold", totalClass)}>
+        <div className="col-span-2 flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-border-subtle pt-2.5 sm:col-span-1 sm:block sm:border-0 sm:pt-0">
+          <dt className="text-xs font-medium text-text-secondary">{labels.total}</dt>
+          <dd className={cn("font-semibold sm:wrap-anywhere", totalClass)}>
             {currencyFormatter.format(Math.abs(totalUsd))}
           </dd>
         </div>

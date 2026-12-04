@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { ReactNode } from "react";
 
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 import type { EvolutionResponse } from "@/lib/validations/dashboard";
@@ -22,11 +23,13 @@ const EvolutionChart = dynamic(
 type EvolutionChartLazyProps = {
   data: EvolutionResponse;
   isEstimated?: boolean;
+  range?: ReactNode;
 };
 
 export function EvolutionChartLazy({
   data,
   isEstimated = true,
+  range,
 }: EvolutionChartLazyProps) {
-  return <EvolutionChart data={data} isEstimated={isEstimated} />;
+  return <EvolutionChart data={data} isEstimated={isEstimated} range={range} />;
 }

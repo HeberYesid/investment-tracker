@@ -1,11 +1,12 @@
 export const importLabels = {
   es: {
-    title: "Importar CSV",
+    title: "Importar operaciones",
     description:
       "Importa operaciones desde los extractos de tus brókeres. Revisa y confirma cada importación.",
     selectBroker: "Seleccionar bróker",
     selectBrokerHelp: "Elige el bróker que generó el extracto.",
     stepsLabel: "Pasos de importación",
+    stepComplete: "Completado",
     steps: ["Bróker", "Archivo", "Revisar", "Confirmar"],
     uploadFile: "Cargar archivo",
     dragDrop: "Seleccionar archivo",
@@ -18,6 +19,7 @@ export const importLabels = {
     fxRateHelp:
       "Cuántos COP equivalen a 1 USD. Requerido para brókeres colombianos (Trii, eTrading Bancolombia).",
     preview: "Vista previa",
+    previewFileRequired: "Selecciona un archivo para ver las operaciones antes de importar.",
     previewing: "Analizando archivo...",
     previewDescription:
       "Revisa las operaciones detectadas. Las filas con errores no se importarán.",

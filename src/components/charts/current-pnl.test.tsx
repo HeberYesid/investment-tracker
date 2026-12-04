@@ -26,7 +26,8 @@ it('mantiene el orden y el signo de una pérdida en la portada', () => {
   expect(terms.map(el => el.textContent)).toEqual(['Valor del portafolio','Capital invertido','Ganancia / pérdida','Rentabilidad simple']);
   expect(terms[0].nextElementSibling).toHaveTextContent('800,00');
   expect(metrics.getByText('Dólares estadounidenses (USD)')).toBeVisible();
-  for (const [i, value] of [1000,-200].entries()) expect(terms[i + 1].nextElementSibling).toHaveTextContent(new Intl.NumberFormat('es-CO',{style:'currency',currency:'USD'}).format(value).replace(/\s/g, ' '));
+  expect(terms[1].nextElementSibling).toHaveTextContent('USD 1.000,00');
+  expect(terms[2].nextElementSibling).toHaveTextContent('-USD 200,00');
   expect(terms[3].nextElementSibling).toHaveTextContent(/-20,00\s*%/);
 });
 

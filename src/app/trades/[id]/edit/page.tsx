@@ -49,7 +49,7 @@ export default async function EditTradePage({ params }: EditTradePageProps) {
   return (
     <main className="min-h-screen bg-background text-text-primary">
       <MainNavigation />
-      <div className="app-frame">
+      <div className="app-frame [--app-width:52rem]">
         <header>
           <Link href="/trades" className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-accent hover:underline">
             <ArrowLeft className="size-4" aria-hidden="true" />

@@ -8,9 +8,15 @@
 - Revisión preliminar de las maquetas: Sol A 8,0/B 8,7; Astra A 8/B 9; Terra A 8/B 8,5. Los tres prefirieron B. Los puntos comunes fueron tamaño de ejes y notas en móvil, fecha exacta del corte parcial y claridad de los filtros. Sol y Terra también pidieron conservar el detalle mensual. Estas notas no corresponden a la app implementada ni al conjunto final.
 - Especificación y opción B aprobadas en la conversación. Publicación: [PR #9](https://github.com/HeberYesid/investment-tracker/pull/9).
 - Navegación, tema, operaciones, formularios, importación, análisis anual, miembros y acceso implementados. Pasaron ambos recorridos locales (`preview_muestra_las_siete_pantallas` y `ui_polish_mantiene_pantallas_controles_y_foco_a_320px`).
-- Pendiente: integrar el panel con los estilos compartidos, comprobar el conjunto en la vista sintética y enviarlo a los tres revisores. La aprobación visual final corresponde a la persona solicitante.
+- El panel se integró en `1d551be`. En Chromium, aplicar y limpiar fechas cambió la serie y conservó la valoración actual y el cierre mensual. La vista previa sintética comprueba también la exportación PNG y los ejes a 390 px.
+- Ronda 1: Sol **8,1/10**, Astra **8,3/10** y Terra **8,2/10**, sobre las mismas 27 capturas reales con datos sintéticos. Señalaron importes partidos en Operaciones móvil, alcance poco visible del rango, densidad en Análisis avanzado móvil y estados ambiguos de Importar. Axe no reportó infracciones en los estados medidos.
+- Ronda 2: Sol **8,9/10**, Astra **9,1/10** y Terra **8,5/10**, sobre las mismas 27 capturas de esta versión. Se resolvieron los problemas de composición móvil. Los tres pidieron aclarar qué operaciones oculta el filtro y quitar «CSV» del título de una pantalla que también admite Excel.
+- Para la ronda 3 se aclararon ambos textos, se unificó la notación USD en las cifras del panel y se compactó el rango en escritorio. El aspecto de los campos de fecha nativos depende del navegador.
+- Pendiente: aplicar y verificar los hallazgos del consejo, volver a capturar, ejecutar el cierre técnico y presentar el conjunto final en el PR. El E2E con Supabase desechable se verifica en GitHub Actions porque Docker Desktop no tiene el motor Linux activo en esta máquina. La aprobación visual final corresponde a la persona solicitante.
 
 ## Trazabilidad
 
+- R1 → `aplica el rango a la evolución y presenta las métricas antes del cierre mensual` y `conserva el resumen al aplicar y limpiar filtros`.
+- R2 → `conserva centavos y ambos avisos cuando conviven estimaciones y precios antiguos`, `explica los datos incompletos y distingue historial no verificado de ausencia` y `permite reintentar la carga inicial sin mostrar datos internos`.
 - R3–R4 → `ui_polish_mantiene_pantallas_controles_y_foco_a_320px`: ancho de página, tema oscuro, foco de la navegación y selección de archivo por teclado.
-- R5 → `preview_muestra_las_siete_pantallas` y `ui_polish_mantiene_pantallas_controles_y_foco_a_320px`: destinos, edición con datos precargados, importación, filtro de operaciones y redirección anónima.
+- R5 → `gráficas con una cartera sintética en Chromium`, `preview_muestra_las_siete_pantallas` y `ui_polish_mantiene_pantallas_controles_y_foco_a_320px`: rango, exportación, destinos, edición con datos precargados, importación, filtro de operaciones y redirección anónima.

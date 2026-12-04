@@ -2,8 +2,8 @@
 
 ## 1. Panel del portafolio
 
-- [ ] 1.1 Aplicar la composición aprobada al valor principal, las métricas, el rango, el gráfico y el cierre mensual. Verificar con el recorrido del panel que las cuatro cifras preceden al histórico y que cambiar el rango no cambia el corte mensual. Cubre: R1, R5.
-- [ ] 1.2 Ajustar la jerarquía de avisos y estados de carga, error y vacío. Ejecutar las pruebas del dashboard y capturar los estados principales de forma local. Cubre: R2, R5.
+- [x] 1.1 Aplicar la composición aprobada al valor principal, las métricas, el rango, el gráfico y el cierre mensual. Verificar con el recorrido del panel que las cuatro cifras preceden al histórico y que cambiar el rango no cambia el corte mensual. Cubre: R1, R5.
+- [x] 1.2 Ajustar la jerarquía de avisos y estados de carga, error y vacío. Ejecutar las pruebas del dashboard y capturar los estados principales de forma local. Cubre: R2, R5.
 
 ## 2. Coherencia entre pantallas
 

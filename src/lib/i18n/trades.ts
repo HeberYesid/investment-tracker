@@ -58,6 +58,9 @@ export const tradeLabels = {
     filters: "Filtros",
     selectTrade: (ticker: string) => `Seleccionar operación: ${ticker}`,
     selectAll: "Seleccionar todo",
+    visibleCount: (count: number) => count === 1 ? "1 operación visible" : `${count} operaciones visibles`,
+    noVisibleTrades: "Sin operaciones para mostrar",
+    smallTradesHidden: (threshold: number) => `Se ocultan las operaciones de menos de ${threshold} USD en valor absoluto.`,
 
     required: "Este campo es requerido",
     invalidDate: "Fecha inválida",

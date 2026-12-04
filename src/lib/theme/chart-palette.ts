@@ -47,7 +47,7 @@ const PIE_DARK = [
 
 export const lightChartPalette: ChartPalette = {
   text: "#0f172a",
-  axis: "#64748b",
+  axis: "#53617a",
   grid: "#e2e8f0",
   surface: "#ffffff",
   surfaceBorder: "#e2e8f0",
@@ -66,8 +66,8 @@ export const lightChartPalette: ChartPalette = {
 
 export const darkChartPalette: ChartPalette = {
   text: "#f1f5f9",
-  axis: "#94a3b8",
-  grid: "#1e293b",
+  axis: "#aebbd5",
+  grid: "#303d57",
   surface: "#131a26",
   surfaceBorder: "#1e293b",
   primary: "#f1f5f9",

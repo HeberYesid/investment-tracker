@@ -183,13 +183,9 @@ export function TradesPageClient({
 
       {!loading && !error && (
         <>
-          <p className="text-sm text-text-muted">
-            {total === 0
-              ? "Sin operaciones para mostrar"
-              : `${total} operación${total === 1 ? "" : "es"}`}
-            {hideSmallTrades && total > 0
-              ? ` (filtrando |total| < ${SMALL_TRADE_THRESHOLD_USD} USD)`
-              : ""}
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-text-muted">
+            <span className="font-semibold text-text-primary">{total === 0 ? labels.noVisibleTrades : labels.visibleCount(total)}</span>
+            {hideSmallTrades && <span>{labels.smallTradesHidden(SMALL_TRADE_THRESHOLD_USD)}</span>}
           </p>
           {showDeniedToast && (
             <div
