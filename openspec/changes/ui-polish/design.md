@@ -10,12 +10,14 @@ Que el valor, la moneda y la calidad de la valoración se entiendan antes de exa
 
 ## Decisions
 
-### Dirección visual (pendiente de elección)
+### Dirección visual
 
 Ambas propuestas muestran una cartera sintética de USD 2.200.000,00 con USD 2.000.000,00 de capital, USD 200.000,00 de ganancia y 10,00 % de rentabilidad simple. Comparten el filtro, las fechas de corte y una línea de evolución dibujada con los mismos puntos. Los importes usan cifras tabulares; se conserva Geist para la app. Paleta clara propuesta: lienzo mineral `#f4f5f8`, papel `#ffffff`, tinta `#17233a`, texto secundario `#53617a`, índigo funcional `#4352c5` y azul noche `#1b2544`. Verde y rojo conservan su función para resultados; los avisos conservan texto explícito.
 
 - **A. Estado de la cartera.** El valor tiene un plano propio y las tres cifras de apoyo se comparan en la misma franja. La evolución ocupa el ancho disponible debajo. Deja más espacio a ejes y fechas a costa de desplazar parte del cierre mensual bajo el primer pantallazo.
 - **B. Mesa de análisis (recomendada).** Las cifras se leen en una columna de estado al lado de la evolución. El gráfico dispone de menos ancho, pero queda a la vista junto con las cifras y el cierre mensual en escritorio. En móvil, las dos direcciones apilan primero las cifras y después el gráfico. Los tres revisores preliminares prefirieron B por esa relación entre las cifras y el gráfico.
+
+La persona solicitante aprobó la especificación y eligió B para la implementación en el [PR #9](https://github.com/HeberYesid/investment-tracker/pull/9).
 
 ### Implementación prevista
 

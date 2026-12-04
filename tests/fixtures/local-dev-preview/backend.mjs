@@ -36,8 +36,8 @@ export async function startPreviewBackend({ charts = false } = {}) {
   const chartAsset = { ...asset, id: uuid(6), ticker: "ALIAS", country: "United States", sector: "Information Technology" };
   const market = (asset_id, price_usd, date = observed_at) => ({ id: randomUUID(), asset_id, price_usd, observed_at: date, delayed_until: null });
   const chartTrades = [
-    { ...trade, trade_date: tradeDate(3), quantity: "15000", total_invested_usd: "1500000" },
-    { ...trade, id: uuid(7), trade_date: tradeDate(2), asset_id: chartAsset.id, assets: chartAsset, asset: chartAsset, quantity: "5000", total_invested_usd: "500000" },
+    { ...trade, trade_date: tradeDate(3), quantity: 15000, total_invested_usd: "1500000" },
+    { ...trade, id: uuid(7), trade_date: tradeDate(2), asset_id: chartAsset.id, assets: chartAsset, asset: chartAsset, quantity: 5000, total_invested_usd: "500000" },
   ];
   const chartHistory = [3, 2, 1].flatMap((ago) => {
     const date = monthClose(ago).toISOString();

@@ -40,7 +40,7 @@ export function TradesPageClient({
   const [showDeniedToast, setShowDeniedToast] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  const isMounted = useRef(false);
+  const fetchedTradeQuery = useRef({ filters, hideSmallTrades });
 
   useEffect(() => {
     if (searchParams.get("denied") === "write") {
@@ -81,12 +81,11 @@ export function TradesPageClient({
   }, [filters, hideSmallTrades]);
 
   useEffect(() => {
-    if (!isMounted.current) {
-      isMounted.current = true;
-      return;
-    }
-    fetchTrades();
-  }, [fetchTrades]);
+    const previous = fetchedTradeQuery.current;
+    if (previous.filters === filters && previous.hideSmallTrades === hideSmallTrades) return;
+    fetchedTradeQuery.current = { filters, hideSmallTrades };
+    void fetchTrades();
+  }, [fetchTrades, filters, hideSmallTrades]);
 
   const handleFilterChange = useCallback(
     (updated: Partial<TradeListQuery>) => {
@@ -184,7 +183,7 @@ export function TradesPageClient({
 
       {!loading && !error && (
         <>
-          <p className="text-xs text-text-muted">
+          <p className="text-sm text-text-muted">
             {total === 0
               ? "Sin operaciones para mostrar"
               : `${total} operación${total === 1 ? "" : "es"}`}
@@ -202,14 +201,14 @@ export function TradesPageClient({
           )}
           {canWrite && trades.length > 0 && (
             <div className="flex items-center gap-2 text-xs">
-              <label className="flex items-center gap-1 text-text-muted">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm font-medium text-text-secondary hover:bg-surface-muted">
                 <input
                   type="checkbox"
                   checked={selectedIds.size === trades.length && trades.length > 0}
                   onChange={handleSelectAll}
-                  className="h-4 w-4 rounded accent-primary-600"
+                  className="size-4 accent-action-primary"
                 />
-                Seleccionar todo
+                {labels.selectAll}
               </label>
               {selectedIds.size > 0 && (
                 <button

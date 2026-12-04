@@ -5,18 +5,18 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center rounded-full text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center rounded-lg border border-transparent text-sm font-semibold transition-colors motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         primary:
-          "bg-action-primary text-action-primary-fg hover:opacity-90 focus-visible:outline-action-primary",
+          "bg-action-primary text-action-primary-fg hover:bg-action-primary/90",
         secondary:
-          "bg-action-secondary text-action-secondary-fg ring-1 ring-border-subtle hover:bg-surface-soft focus-visible:outline-action-primary",
+          "border-border-default bg-action-secondary text-action-secondary-fg hover:bg-surface-soft",
       },
       size: {
-        default: "h-11 px-5",
-        sm: "h-9 px-4",
+        default: "min-h-11 px-4 py-1.5",
+        sm: "min-h-11 px-3 py-1.5",
       },
     },
     defaultVariants: {

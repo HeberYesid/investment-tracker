@@ -30,7 +30,7 @@ export function SignOutButton() {
   }
 
   return (
-    <>
+    <div className="relative">
       <button
         type="button"
         onClick={handleSignOut}
@@ -40,9 +40,9 @@ export function SignOutButton() {
         {authStrings.nav.signOut}
         <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
       </button>
-      <span role="alert" className={failed ? "text-xs text-rose-600 dark:text-rose-400" : "sr-only"}>
+      <span role="alert" className={failed ? "absolute right-0 top-full z-10 mt-1 w-40 rounded-lg border border-border-subtle bg-surface p-2 text-xs text-loss shadow-sm" : "sr-only"}>
         {failed ? authStrings.nav.signOutError : null}
       </span>
-    </>
+    </div>
   );
 }

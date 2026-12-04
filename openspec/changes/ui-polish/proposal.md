@@ -37,4 +37,4 @@ El sistema DEBE conservar los destinos, filtros, formularios y condiciones de ac
 
 ## Impact
 
-Componentes de presentación del panel, gráficos, navegación, primitivas y pantallas existentes. Se reutilizan Geist, los tokens de Tailwind, Recharts y la vista previa del proyecto. No se cambian cálculos, fuentes, contratos, permisos, autenticación ni persistencia. La implementación queda pendiente de aprobación humana del spec y de una opción visual.
+Componentes de presentación del panel, gráficos, navegación, primitivas y pantallas existentes. Se reutilizan Geist, los tokens de Tailwind, Recharts y la vista previa del proyecto. No se cambian cálculos, fuentes, contratos, permisos, autenticación ni persistencia. Especificación y opción B aprobadas en la conversación; la aprobación visual de la implementación queda pendiente.

@@ -1,3 +1,3 @@
-export const authCardClass = "rounded-3xl bg-surface p-6 shadow-sm ring-1 ring-border-subtle";
-export const authMainClass = "mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-6 px-4 py-10";
-export const authLinkClass = "inline-flex min-h-12 items-center text-sm font-semibold text-text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+export const authCardClass = "app-panel p-5 sm:p-7";
+export const authMainClass = "mx-auto flex w-full max-w-lg flex-col gap-5 px-4 pb-12 pt-8 sm:pt-14";
+export const authLinkClass = "inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-accent underline underline-offset-4";

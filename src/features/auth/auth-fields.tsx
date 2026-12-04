@@ -4,7 +4,7 @@ import { useState } from "react";
 import { authStrings } from "@/lib/i18n/auth";
 import { authLinkClass } from "@/features/auth/auth-styles";
 
-const authInputClass = "mt-2 block min-h-12 w-full rounded-2xl border-0 bg-surface-soft px-4 py-3 text-base text-text-primary ring-1 ring-border-subtle focus:outline-none focus:ring-2 focus:ring-focus-ring";
+const authInputClass = "mt-2 block min-h-12 w-full rounded-lg border border-border-default bg-surface-soft px-3 py-2.5 text-base text-text-primary placeholder:text-text-muted";
 const authLabelClass = "block text-sm font-semibold text-text-secondary";
 
 export function EmailField({ credential = false, id = "email" }: { credential?: boolean; id?: string }) {
@@ -65,7 +65,7 @@ export function PasswordField({ label, autoComplete }: {
 export function AuthFeedback({ error, message }: { error?: string; message?: string }) {
   return (
     <>
-      <p role="alert" className={error ? "text-sm font-medium text-rose-600 dark:text-rose-400" : "sr-only"}>{error}</p>
+      <p role="alert" className={error ? "rounded-lg bg-red-50 p-3 text-sm font-medium text-loss dark:bg-red-950/40" : "sr-only"}>{error}</p>
       <p role="status" className={message ? "text-sm text-text-secondary" : "sr-only"}>{message}</p>
     </>
   );

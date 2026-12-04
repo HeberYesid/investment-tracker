@@ -1,51 +1,70 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4f5f8;
+  --foreground: #17233a;
 
   --surface: #ffffff;
-  --surface-soft: #f8fafc;
-  --surface-muted: #f1f5f9;
+  --surface-soft: #f8f9fd;
+  --surface-muted: #edf0f7;
 
-  --text-primary: #020617;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  --text-subtle: #94a3b8;
+  --text-primary: #17233a;
+  --text-secondary: #44516b;
+  --text-muted: #53617a;
+  --text-subtle: #5c6a82;
 
-  --border-subtle: #e2e8f0;
-  --border-default: #cbd5e1;
+  --border-subtle: #dfe4ed;
+  --border-default: #818fa8;
 
-  --action-primary: #020617;
+  --accent: #4352c5;
+  --accent-soft: #ebedff;
+  --panel-emphasis: #1b2544;
+  --panel-emphasis-fg: #ffffff;
+  --panel-emphasis-muted: #cbd4ee;
+  --gain: #116c54;
+  --loss: #ad343f;
+
+  --action-primary: var(--accent);
   --action-primary-fg: #ffffff;
   --action-secondary: #ffffff;
-  --action-secondary-fg: #020617;
+  --action-secondary-fg: var(--text-primary);
 
-  --focus-ring: #020617;
+  --focus-ring: #4352c5;
+  --app-width: 77rem;
+  --app-gutter: clamp(1rem, 3vw, 2.25rem);
 }
 
 [data-theme="dark"] {
-  --background: #0a0f1a;
-  --foreground: #e2e8f0;
+  --background: #101523;
+  --foreground: #eaf0ff;
 
-  --surface: #131a26;
-  --surface-soft: #1a2230;
-  --surface-muted: #1e293b;
+  --surface: #181f30;
+  --surface-soft: #1e273b;
+  --surface-muted: #263149;
 
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --text-subtle: #64748b;
+  --text-primary: #eaf0ff;
+  --text-secondary: #c9d3ea;
+  --text-muted: #aebbd5;
+  --text-subtle: #9fadc9;
 
-  --border-subtle: #1e293b;
-  --border-default: #334155;
+  --border-subtle: #303d57;
+  --border-default: #7685a4;
 
-  --action-primary: #f1f5f9;
-  --action-primary-fg: #0a0f1a;
-  --action-secondary: #1e293b;
-  --action-secondary-fg: #f1f5f9;
+  --accent: #b6bfff;
+  --accent-soft: #2c3762;
+  --panel-emphasis: #2c3965;
+  --panel-emphasis-muted: #d4ddff;
+  --gain: #79dcb7;
+  --loss: #ffa7af;
 
-  --focus-ring: #f1f5f9;
+  --action-primary: var(--accent);
+  --action-primary-fg: #152044;
+  --action-secondary: var(--surface);
+  --action-secondary-fg: var(--text-primary);
+
+  --focus-ring: #b6bfff;
 }
 
 @theme inline {
@@ -65,6 +84,13 @@
   --color-action-secondary: var(--action-secondary);
   --color-action-secondary-fg: var(--action-secondary-fg);
   --color-focus-ring: var(--focus-ring);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-panel-emphasis: var(--panel-emphasis);
+  --color-panel-emphasis-fg: var(--panel-emphasis-fg);
+  --color-panel-emphasis-muted: var(--panel-emphasis-muted);
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -73,4 +99,66 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .app-width,
+  .app-frame {
+    inline-size: 100%;
+    max-inline-size: var(--app-width);
+    margin-inline: auto;
+    padding-inline: var(--app-gutter);
+  }
+
+  .app-frame {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(1rem, 2vw, 1.5rem);
+    padding-block: clamp(.875rem, 2vw, 1.5rem) 3rem;
+  }
+
+  .app-page-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: .75rem 1.5rem;
+    padding-block: .25rem;
+  }
+
+  .app-page-title {
+    font-size: clamp(2rem, 1.25rem + 2.1vw, 3.25rem);
+    font-weight: 700;
+    letter-spacing: -.047em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+
+  .app-page-description {
+    margin-block-start: .5rem;
+    color: var(--text-secondary);
+    font-size: .9375rem;
+    line-height: 1.55;
+  }
+
+  .app-panel {
+    min-inline-size: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 1rem;
+    background: var(--surface);
+  }
+
+  .app-panel-title {
+    font-size: 1.25rem;
+    font-weight: 650;
+    letter-spacing: -.025em;
+    line-height: 1.25;
+  }
 }

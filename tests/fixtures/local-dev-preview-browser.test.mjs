@@ -250,6 +250,78 @@ test("preview_muestra_las_siete_pantallas y preview_recorrido_solo_local", { tim
   }
 });
 
+test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000 }, async () => {
+  const { startPreview } = await import("../../scripts/dev-preview.mjs");
+  const preview = await startPreview({ headless: true, charts: true });
+  const { page, origin } = preview;
+  const tradeQueries = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/v1/trades" && request.method() === "GET") tradeQueries.push(url.searchParams);
+  });
+  const assertFits = async () => {
+    const heading = page.getByRole("heading", { level: 1 });
+    await heading.waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), new URL(page.url()).pathname);
+  };
+  try {
+    await page.setViewportSize({ width: 320, height: 850 });
+    await page.goto(`${origin}/trades`);
+    await page.getByText("SINT", { exact: true }).waitFor();
+    await page.goto(origin);
+    await assertFits();
+    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+    assert.equal(await nav.getByRole("link", { name: "Resumen" }).getAttribute("aria-current"), "page");
+    const theme = page.getByTestId("theme-toggle-fab");
+    await theme.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    for (const name of ["Salir", "Resumen", "Avanzado", "Operaciones"]) {
+      await page.keyboard.press("Tab");
+      const control = name === "Salir" ? page.getByRole("button", { name }) : nav.getByRole("link", { name });
+      assert.ok(await control.evaluate((element) => element.matches(":focus-visible") && getComputedStyle(element).outlineStyle !== "none"), name);
+    }
+    await page.keyboard.press("Enter");
+    await page.waitForURL(`${origin}/trades`, { waitUntil: "commit" });
+    await page.getByText("SINT", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Filtros" }).click();
+    assert.equal(tradeQueries.length, 0, "el listado inicial ya llega desde el servidor");
+    const filtered = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1/trades" && url.searchParams.get("trade_type") === "BUY";
+    });
+    await page.getByLabel("Tipo de operación").selectOption("BUY");
+    assert.equal((await filtered).status(), 200);
+    await page.getByText("SINT", { exact: true }).waitFor();
+    await assertFits();
+
+    for (const path of ["/avanzado", "/trades/new", "/trades/50000000-0000-4000-8000-000000000001/edit", "/import", "/settings/members"]) {
+      await page.goto(origin + path);
+      assert.equal(new URL(page.url()).pathname, path);
+      await assertFits();
+    }
+    await page.goto(`${origin}/import`);
+    await page.getByRole("button", { name: /Trii/ }).focus();
+    await page.keyboard.press("Enter");
+    const uploadHeading = page.getByRole("heading", { name: /Cargar archivo.*Trii/ });
+    await page.waitForFunction(() => document.activeElement?.matches("h2[tabindex='-1']"));
+    assert.ok(await uploadHeading.evaluate((element) => document.activeElement === element));
+    const file = page.getByLabel("Seleccionar archivo");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    assert.ok(await file.evaluate((element) => element.matches(":focus-visible") && getComputedStyle(element.closest("label")).outlineStyle !== "none"));
+    await assertFits();
+    await page.context().clearCookies();
+    await page.goto(`${origin}/trades`);
+    await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === "/trades");
+    await page.getByLabel("Correo electrónico").waitFor();
+    await assertFits();
+  } finally {
+    await preview.close();
+  }
+});
+
 test("preview_no_altera_acceso_normal y preview_entorno_y_caches_aislados con dos Next", { timeout: 300_000, skip: prod }, async () => {
   const { startPreview } = await import("../../scripts/dev-preview.mjs");
   const { createPreviewWorkspace } = await import("./local-dev-preview/workspace.mjs");

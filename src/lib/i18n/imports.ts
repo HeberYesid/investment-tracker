@@ -4,8 +4,11 @@ export const importLabels = {
     description:
       "Importa operaciones desde los extractos de tus brókeres. Revisa y confirma cada importación.",
     selectBroker: "Seleccionar bróker",
+    selectBrokerHelp: "Elige el bróker que generó el extracto.",
+    stepsLabel: "Pasos de importación",
+    steps: ["Bróker", "Archivo", "Revisar", "Confirmar"],
     uploadFile: "Cargar archivo",
-    dragDrop: "Arrastra y suelta tu archivo aquí, o haz clic para seleccionarlo",
+    dragDrop: "Seleccionar archivo",
     fileSelected: "Archivo seleccionado",
     fileFormat: "Formatos aceptados",
     purchaseDate: "Fecha de compra",

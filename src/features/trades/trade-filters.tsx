@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, ListFilter } from "lucide-react";
 import { useState } from "react";
 
 import { getTradeLabels } from "@/lib/i18n/trades";
@@ -21,7 +21,7 @@ interface TradeFiltersProps {
 }
 
 const selectClass =
-  "h-10 w-full rounded-xl border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-border-default focus:outline-none focus:ring-2 focus:ring-focus-ring";
+  "min-h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-2.5 text-sm text-text-primary";
 
 export function TradeFilters({
   filters,
@@ -32,13 +32,14 @@ export function TradeFilters({
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="rounded-2xl bg-surface shadow-sm ring-1 ring-border-subtle">
+    <div className="app-panel">
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-text-secondary"
+        aria-expanded={expanded}
+        className="flex min-h-12 w-full items-center justify-between rounded-2xl px-4 py-2 text-sm font-semibold text-text-primary hover:bg-surface-soft"
       >
-        <span>{labels.filters}</span>
+        <span className="flex items-center gap-2"><ListFilter className="size-4 text-accent" aria-hidden="true" />{labels.filters}</span>
         {expanded ? (
           <ChevronUp className="h-4 w-4 text-text-muted" />
         ) : (
@@ -47,7 +48,7 @@ export function TradeFilters({
       </button>
 
       {expanded && (
-        <div className="space-y-3 border-t border-border-subtle px-4 py-4">
+        <div className="grid gap-3 border-t border-border-subtle px-4 py-4 sm:grid-cols-3">
           <div className="space-y-1.5">
             <label
               htmlFor="filter-type"
@@ -132,8 +133,8 @@ export function TradeFilters({
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
+          <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+            <div className="min-w-0 space-y-1.5">
               <label
                 htmlFor="filter-date-from"
                 className="block text-xs font-medium text-text-muted"
@@ -152,7 +153,7 @@ export function TradeFilters({
                 className={selectClass}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <label
                 htmlFor="filter-date-to"
                 className="block text-xs font-medium text-text-muted"

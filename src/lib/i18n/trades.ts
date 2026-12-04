@@ -1,6 +1,7 @@
 export const tradeLabels = {
   es: {
     tradesTitle: "Operaciones",
+    tradesDescription: "Consulta y filtra los movimientos de tu portafolio.",
     selectBroker: "Seleccionar bróker",
     newTrade: "Nueva Operación",
     editTrade: "Editar Operación",
@@ -55,6 +56,8 @@ export const tradeLabels = {
     allSources: "Todos los orígenes",
     search: "Buscar...",
     filters: "Filtros",
+    selectTrade: (ticker: string) => `Seleccionar operación: ${ticker}`,
+    selectAll: "Seleccionar todo",
 
     required: "Este campo es requerido",
     invalidDate: "Fecha inválida",

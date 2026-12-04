@@ -29,7 +29,7 @@ function srLabelFor(mode: ThemeMode) {
   return labels.currentSystem;
 }
 
-export function ThemeToggleFab() {
+export function ThemeToggleFab({ inline = false }: { inline?: boolean }) {
   const { mode, cycle } = useTheme();
   const next = nextThemeMode(mode);
   const Icon = iconFor(next);
@@ -40,7 +40,7 @@ export function ThemeToggleFab() {
       onClick={cycle}
       aria-label={labelFor(next)}
       title={labelFor(next)}
-      className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-action-primary text-action-primary-fg shadow-lg ring-1 ring-border-subtle transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:bottom-6 sm:right-6"
+      className={`grid size-11 shrink-0 place-items-center rounded-lg border border-border-default bg-surface text-text-primary transition-colors hover:bg-surface-muted motion-reduce:transition-none ${inline ? "" : "fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-40 shadow-sm sm:bottom-6 sm:right-6"}`}
       data-testid="theme-toggle-fab"
     >
       <Icon className="h-5 w-5" aria-hidden="true" />

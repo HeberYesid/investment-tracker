@@ -7,8 +7,8 @@
 
 ## 2. Coherencia entre pantallas
 
-- [ ] 2.1 Ajustar los tokens visuales y los estilos de navegación, títulos y controles compartidos. Verificar en escritorio y móvil la navegación con teclado, el destino activo y el foco visible en ambos temas. Cubre: R3, R4.
-- [ ] 2.2 Aplicar el marco visual a Operaciones, Nueva operación, Edición, Importar, Análisis avanzado, Miembros y Acceso. Ampliar el recorrido de navegador con pruebas de desbordamiento a 320 px y de continuidad de rutas y formularios, sin mutaciones remotas. Cubre: R3, R4, R5.
+- [x] 2.1 Ajustar los tokens visuales y los estilos de navegación, títulos y controles compartidos. Verificar en escritorio y móvil la navegación con teclado, el destino activo y el foco visible en ambos temas. Cubre: R3, R4.
+- [x] 2.2 Aplicar el marco visual a Operaciones, Nueva operación, Edición, Importar, Análisis avanzado, Miembros y Acceso. Ampliar el recorrido de navegador con pruebas de desbordamiento a 320 px y de continuidad de rutas y formularios, sin mutaciones remotas. Cubre: R3, R4, R5.
 
 ## 3. Revisión y entrega
 

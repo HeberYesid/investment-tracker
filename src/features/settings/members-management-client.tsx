@@ -27,8 +27,8 @@ type ActionState =
   | { kind: "success"; message: string };
 
 const inputClass =
-  "mt-1 h-10 w-full rounded-xl border border-border-subtle bg-surface px-3 text-sm text-text-primary focus:border-border-default focus:outline-none focus:ring-2 focus:ring-focus-ring";
-const labelClass = "block text-xs font-medium text-text-muted";
+  "mt-1 min-h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-3 text-base text-text-primary sm:text-sm";
+const labelClass = "block text-sm font-medium text-text-secondary";
 
 export function MembersManagementClient({
   initialMembers,
@@ -168,18 +168,18 @@ export function MembersManagementClient({
     <div className="space-y-6">
       <form
         onSubmit={handleAdd}
-        className="rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-border-subtle sm:p-6"
+        className="app-panel p-4 sm:p-6"
         noValidate
       >
-        <h2 className="text-base font-semibold text-text-primary">
+        <h2 className="app-panel-title">
           {labels.addMemberTitle}
         </h2>
         <p className="mt-1 text-sm text-text-secondary">
           {labels.addMemberDescription}
         </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr,180px,auto]">
-          <div>
+        <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-start">
+          <div className="min-w-0">
             <label htmlFor="member-email" className={labelClass}>
               {labels.emailLabel}
             </label>
@@ -194,12 +194,13 @@ export function MembersManagementClient({
               className={inputClass}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label htmlFor="member-role" className={labelClass}>
               {labels.roleLabel}
             </label>
             <select
               id="member-role"
+              aria-describedby="member-role-description"
               value={role}
               onChange={(e) =>
                 setRole(e.target.value as "EDITOR" | "VIEWER")
@@ -207,11 +208,12 @@ export function MembersManagementClient({
               disabled={adding}
               className={inputClass}
             >
-              <option value="EDITOR">{labels.roleEditor}</option>
-              <option value="VIEWER">{labels.roleViewer}</option>
+              <option value="EDITOR">{getRoleLabel("EDITOR")}</option>
+              <option value="VIEWER">{getRoleLabel("VIEWER")}</option>
             </select>
+            <p id="member-role-description" className="mt-1.5 text-sm text-text-muted">{labels.roleDescription[role]}</p>
           </div>
-          <div className="flex items-end">
+          <div className="md:pt-6">
             <Button type="submit" disabled={adding} className="w-full">
               {adding ? (
                 <>
@@ -238,13 +240,15 @@ export function MembersManagementClient({
         </div>
       )}
 
-      <section className="rounded-3xl bg-surface shadow-sm ring-1 ring-border-subtle">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border-subtle text-left text-xs font-semibold uppercase tracking-wider text-text-muted">
-              <th className="px-5 py-3">{labels.tableHeaderMember}</th>
-              <th className="px-5 py-3">{labels.tableHeaderRole}</th>
-              <th className="px-5 py-3 text-right">
+      <section className="app-panel">
+        <h2 className="app-panel-title px-4 py-4 sm:px-6">{labels.currentMembers}</h2>
+        <div role="region" aria-label={labels.currentMembers} tabIndex={0} className="overflow-x-auto rounded-b-2xl">
+        <table className="w-full min-w-[17.5rem] table-fixed text-sm">
+          <thead className="bg-surface-muted">
+            <tr className="border-b border-border-subtle text-left text-xs font-semibold text-text-secondary">
+              <th scope="col" className="px-3 py-3 sm:w-[46%] sm:px-6">{labels.tableHeaderMember}</th>
+              <th scope="col" className="w-[34%] px-2 py-3 sm:w-auto sm:px-3">{labels.tableHeaderRole}</th>
+              <th scope="col" className="w-[4.25rem] px-2 py-3 text-right sm:w-36 sm:px-6">
                 {labels.tableHeaderActions}
               </th>
             </tr>
@@ -255,17 +259,17 @@ export function MembersManagementClient({
                 key={member.user_id}
                 className="border-b border-border-subtle last:border-0"
               >
-                <td className="px-5 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-text-primary">
+                <td className="px-3 py-3 sm:px-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="wrap-anywhere font-medium text-text-primary">
                       {member.email ?? member.user_id}
                     </span>
                     {member.is_self && (
                       <span
                         data-testid="you-badge"
                         className={cn(
-                          "inline-flex items-center rounded-full bg-action-primary px-2 py-0.5",
-                          "text-[10px] font-semibold uppercase tracking-wide text-action-primary-fg",
+                          "inline-flex items-center rounded-md bg-accent-soft px-2 py-0.5",
+                          "text-xs font-semibold text-accent",
                         )}
                       >
                         {labels.tableYouBadge}
@@ -273,7 +277,7 @@ export function MembersManagementClient({
                     )}
                   </div>
                 </td>
-                <td className="px-5 py-3">
+                <td className="px-2 py-3 sm:px-3">
                   {member.is_self ? (
                     <span className="text-sm text-text-secondary">
                       {getRoleLabel(member.role)}
@@ -289,7 +293,7 @@ export function MembersManagementClient({
                           e.target.value as PortfolioRole,
                         )
                       }
-                      className="h-9 rounded-xl border border-border-subtle bg-surface px-2 text-sm text-text-primary focus:border-border-default focus:outline-none focus:ring-2 focus:ring-focus-ring"
+                      className="min-h-11 w-full min-w-0 rounded-lg border border-border-default bg-surface px-2 text-sm text-text-primary"
                     >
                       <option value="OWNER">{getRoleLabel("OWNER")}</option>
                       <option value="EDITOR">{getRoleLabel("EDITOR")}</option>
@@ -297,7 +301,7 @@ export function MembersManagementClient({
                     </select>
                   )}
                 </td>
-                <td className="px-5 py-3 text-right">
+                <td className="px-2 py-3 text-right sm:px-6">
                   {member.is_self ? (
                     <span
                       className="text-xs text-text-subtle"
@@ -310,10 +314,11 @@ export function MembersManagementClient({
                       type="button"
                       variant="secondary"
                       size="sm"
+                      className="gap-1 px-1.5 sm:px-3"
                       disabled={busyMemberId === member.user_id}
                       onClick={() => handleRemove(member)}
                     >
-                      <Trash2 className="mr-1 h-3.5 w-3.5" />
+                      <Trash2 className="hidden size-3.5 sm:block" aria-hidden="true" />
                       {labels.removeButton}
                     </Button>
                   )}
@@ -322,6 +327,7 @@ export function MembersManagementClient({
             ))}
           </tbody>
         </table>
+        </div>
       </section>
     </div>
   );

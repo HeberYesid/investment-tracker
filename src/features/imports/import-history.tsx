@@ -69,7 +69,7 @@ export function ImportHistory() {
 
   if (loading) {
     return (
-      <section className="rounded-[2rem] bg-surface p-6 shadow-sm ring-1 ring-border-subtle sm:p-8">
+      <section className="app-panel p-4 sm:p-6" aria-busy="true">
         <div className="flex items-center justify-center py-8">
           <Loader2 className="h-6 w-6 animate-spin text-text-muted" />
         </div>
@@ -78,32 +78,30 @@ export function ImportHistory() {
   }
 
   return (
-    <section className="rounded-[2rem] bg-surface p-6 shadow-sm ring-1 ring-border-subtle sm:p-8">
-      <h2 className="text-lg font-semibold text-text-primary">
+    <section className="app-panel p-4 sm:p-6">
+      <h2 id="import-history-heading" className="app-panel-title">
         {labels.history}
       </h2>
 
       {error && (
-        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+        <div role="alert" className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-loss dark:bg-red-950/40">
           <AlertTriangle className="h-4 w-4" />
           <p>{error}</p>
         </div>
       )}
 
       {!error && imports.length === 0 && (
-        <div className="mt-6 text-center">
-          <FileText className="mx-auto h-10 w-10 text-text-subtle" />
-          <p className="mt-3 text-sm font-medium text-text-secondary">
-            {labels.noHistory}
-          </p>
-          <p className="mt-1 text-xs text-text-muted">
-            {labels.noHistoryDescription}
-          </p>
+        <div className="mt-4 flex items-center gap-3 rounded-xl bg-surface-soft p-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-muted text-text-muted"><FileText className="size-5" aria-hidden="true" /></span>
+          <div>
+            <p className="text-sm font-semibold text-text-primary">{labels.noHistory}</p>
+            <p className="mt-0.5 text-sm text-text-muted">{labels.noHistoryDescription}</p>
+          </div>
         </div>
       )}
 
       {imports.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
+        <div role="region" aria-labelledby="import-history-heading" tabIndex={0} className="mt-4 overflow-x-auto rounded-lg">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border-subtle text-left text-xs font-semibold uppercase tracking-wider text-text-muted">

@@ -32,24 +32,23 @@ export default async function TradesPage() {
 
   return (
     <main className="min-h-screen bg-background text-text-primary">
-      <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 bg-surface px-4 py-5 sm:px-6 lg:px-8">
-        <MainNavigation />
+      <MainNavigation />
+      <div className="app-frame">
 
-        <section className="rounded-[2rem] bg-surface p-5 shadow-sm ring-1 ring-border-subtle sm:p-8">
-          <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
-              {labels.tradesTitle}
-            </h1>
-            {canWrite && (
-              <Button asChild size="sm">
-                <Link href="/trades/new">
-                  <Plus className="mr-1.5 h-4 w-4" />
-                  {labels.newTrade}
-                </Link>
-              </Button>
-            )}
+        <header className="app-page-heading">
+          <div>
+            <h1 className="app-page-title">{labels.tradesTitle}</h1>
+            <p className="app-page-description">{labels.tradesDescription}</p>
           </div>
-        </section>
+          {canWrite && (
+            <Button asChild>
+              <Link href="/trades/new">
+                <Plus className="mr-1.5 size-4" aria-hidden="true" />
+                {labels.newTrade}
+              </Link>
+            </Button>
+          )}
+        </header>
 
         <TradesPageClient key={portfolio.portfolioId} portfolioId={portfolio.portfolioId} initialData={initialData} canWrite={canWrite} />
       </div>
