@@ -99,6 +99,7 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
   const tickerValue = useWatch({ control, name: "ticker" });
   const tradeType = useWatch({ control, name: "trade_type" });
   const tradeDate = useWatch({ control, name: "trade_date" });
+  const currency = useWatch({ control, name: "currency_original" });
   const quantityHintId = useId();
   const quantityMessage = errors.quantity?.message ?? (tradeType === "FEE" ? labels.feeQuantityZero : undefined);
   const tickerField = register("ticker");
@@ -232,7 +233,7 @@ export function TradeForm({ mode, initialData, onSubmit }: TradeFormProps) {
 
         <div className="min-w-0 space-y-1.5">
           <label htmlFor="price_original" className={labelClass}>
-            {labels.price}
+            {labels.unitPriceCurrency(currency)}
           </label>
           <input
             id="price_original"

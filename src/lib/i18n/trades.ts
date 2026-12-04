@@ -14,6 +14,7 @@ export const tradeLabels = {
     ticker: "Ticker",
     quantity: "Cantidad",
     price: "Precio",
+    unitPriceCurrency: (currency: string) => `Precio unitario (${currency})`,
     currency: "Moneda",
     commission: "Comisión",
     fxRate: "Tasa de cambio (a USD)",

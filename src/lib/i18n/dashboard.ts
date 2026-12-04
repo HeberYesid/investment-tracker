@@ -5,6 +5,7 @@ export const dashboardLabels = {
     valuationTitle: "Valoración y evolución",
     valuationCurrent: "Valoración actual",
     rangeTitle: "Rango del gráfico",
+    rangeScope: "Las fechas solo cambian el gráfico.",
     rangeFrom: "Desde",
     rangeTo: "Hasta",
     rangeClear: "Limpiar",
@@ -17,6 +18,8 @@ export const dashboardLabels = {
       nasdaq: "Nasdaq-100",
       partial: "Parcial",
       currentCutoff: "Corte vigente",
+      startCutoff: "Corte inicial",
+      endCutoff: "Corte final",
       noStart: "Sin corte inicial verificado",
       noEnd: "Sin corte final verificado",
       loading: "Cargando comparación anual…",
@@ -51,7 +54,7 @@ export const dashboardLabels = {
     staleBannerDetail:
       "{tickers} \u2014 estas cotizaciones tienen m\u00e1s de 2 horas sin actualizarse. Los totales podr\u00edan no reflejar el precio m\u00e1s reciente.",
 
-    kpiEquity: "Valor del portafolio",
+    kpiEquity: "Valor actual del portafolio",
     kpiInvested: "Capital invertido",
     kpiPnl: "Ganancia / pérdida",
     kpiReturn: "Rentabilidad simple",

@@ -61,6 +61,7 @@ function DateFilterBar({
           </Button>
         )}
       </div>
+      {(from || to) && <p className="mt-2 text-[.8125rem] text-text-secondary">{labels.rangeScope}</p>}
     </fieldset>
   );
 }

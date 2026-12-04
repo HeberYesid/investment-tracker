@@ -23,7 +23,7 @@ it('mantiene el orden y el signo de una pérdida en la portada', () => {
   render(<DashboardView payload={{ summary, evolution: null, returns: null, snapshot: null }} />);
   const metrics = within(screen.getByRole('region', { name: 'Valoración actual' }));
   const terms = metrics.getAllByRole('term');
-  expect(terms.map(el => el.textContent)).toEqual(['Valor del portafolio','Capital invertido','Ganancia / pérdida','Rentabilidad simple']);
+  expect(terms.map(el => el.textContent)).toEqual(['Valor actual del portafolio','Capital invertido','Ganancia / pérdida','Rentabilidad simple']);
   expect(terms[0].nextElementSibling).toHaveTextContent('800,00');
   expect(metrics.getByText('Dólares estadounidenses (USD)')).toBeVisible();
   expect(terms[1].nextElementSibling).toHaveTextContent('USD 1.000,00');

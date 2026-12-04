@@ -20,6 +20,9 @@ export const importLabels = {
       "Cuántos COP equivalen a 1 USD. Requerido para brókeres colombianos (Trii, eTrading Bancolombia).",
     preview: "Vista previa",
     previewFileRequired: "Selecciona un archivo para ver las operaciones antes de importar.",
+    previewRequirementsCop: "Selecciona el archivo e ingresa la TRM para revisar las operaciones en COP.",
+    previewRequirementsEtrading: "Selecciona el archivo, ingresa la TRM e indica la fecha de compra.",
+    previewMissingFx: "Ingresa la TRM para que las operaciones en COP se puedan importar.",
     previewing: "Analizando archivo...",
     previewDescription:
       "Revisa las operaciones detectadas. Las filas con errores no se importarán.",

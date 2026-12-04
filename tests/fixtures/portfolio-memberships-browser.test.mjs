@@ -386,7 +386,7 @@ async function fillPurchase(page, ticker, existingId) {
   await page.getByLabel("Referencia del instrumento", { exact: true }).waitFor();
   await page.getByLabel("Bróker", { exact: true }).selectOption("TRII");
   await page.getByLabel("Cantidad", { exact: true }).fill("1");
-  await page.getByLabel("Precio", { exact: true }).fill("100");
+  await page.getByLabel("Precio unitario (USD)", { exact: true }).fill("100");
   if (existingId) {
     await page.getByRole("button", { name: "Buscar referencias" }).click();
     await page.getByLabel("Referencia del instrumento", { exact: true }).selectOption(existingId);

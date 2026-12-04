@@ -204,7 +204,7 @@ monthlyTest("conserva el resumen al aplicar y limpiar filtros", async ({ page, p
   const chart = page.getByTestId("evolution-chart");
   const period = chart.getByTestId("evolution-period");
   const metrics = page.getByRole("region", { name: "Valoración actual" });
-  await expect(metrics.getByRole("term")).toHaveText(["Valor del portafolio", "Capital invertido", "Ganancia / pérdida", "Rentabilidad simple"]);
+  await expect(metrics.getByRole("term")).toHaveText(["Valor actual del portafolio", "Capital invertido", "Ganancia / pérdida", "Rentabilidad simple"]);
   expect(await metrics.evaluate((element) => ["evolution-chart", "monthly-summary"].every((id) =>
     element.compareDocumentPosition(document.querySelector(`[data-testid="${id}"]`)!) & Node.DOCUMENT_POSITION_FOLLOWING,
   ))).toBe(true);

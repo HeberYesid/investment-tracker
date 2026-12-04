@@ -37,8 +37,8 @@ export function AnnualBenchmarkTable({ rows }: { rows: readonly AnnualBenchmarkR
                   <span className="text-base font-semibold tabular-nums sm:text-sm">{row.year}</span>{" "}
                   {row.partial && <span className="inline-block rounded-md bg-surface-muted px-1.5 py-0.5 text-xs font-medium text-text-secondary">{text.partial}</span>}
                   <span className="mt-1 flex flex-wrap gap-x-2 text-[.8125rem] leading-relaxed text-text-secondary">
-                    {row.start ? <Cutoff date={row.start} /> : text.noStart}
-                    <span>{row.end ? <>{row.current ? `· ${text.currentCutoff}: ` : "– "}<Cutoff date={row.end} /></> : text.noEnd}</span>
+                    <span>{row.start ? <>{text.startCutoff}: <Cutoff date={row.start} /></> : text.noStart}</span>
+                    <span>{row.end ? <>{row.current ? text.currentCutoff : text.endCutoff}: <Cutoff date={row.end} /></> : text.noEnd}</span>
                   </span>
                 </th>
                 {series.map((key) => {

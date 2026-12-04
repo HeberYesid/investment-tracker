@@ -336,6 +336,15 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
   const isEtrading =
     state.step !== "select" &&
     state.brokerCode === "ETRADING_BANCOLOMBIA";
+  let previewHelp: string | undefined;
+  if (state.step === "upload") {
+    if (!state.file) {
+      previewHelp = isEtrading ? labels.previewRequirementsEtrading
+        : isCop ? labels.previewRequirementsCop : labels.previewFileRequired;
+    } else if (isCop && !(Number(state.fxRate) > 0)) {
+      previewHelp = labels.previewMissingFx;
+    }
+  }
   const currentStep = { select: 0, upload: 1, preview: 2, done: 3 }[state.step];
 
   return (
@@ -481,11 +490,11 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
-            {!state.file && <p id="import-preview-file-required" className="text-sm text-text-secondary">{labels.previewFileRequired}</p>}
+            {previewHelp && <p id="import-preview-help" className="text-sm text-text-secondary">{previewHelp}</p>}
             <Button
               onClick={handlePreview}
               disabled={!state.file || loading}
-              aria-describedby={!state.file ? "import-preview-file-required" : undefined}
+              aria-describedby={previewHelp ? "import-preview-help" : undefined}
               className="w-full disabled:border-border-subtle disabled:bg-surface-muted disabled:text-text-muted disabled:opacity-100 sm:ml-auto sm:w-auto"
             >
               {loading ? (
