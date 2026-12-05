@@ -168,7 +168,7 @@ async function applyMigrations(db: PGlite, beforeProvenance?: () => Promise<unkn
   await db.exec(readFileSync(path.join(migrationsDir, "0017_verified_price_history.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0018_monthly_cop_prices.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0019_authorize_price_history_dispatch.sql"), "utf8"));
-  for (const migration of ["0020_atomic_csv_imports.sql", "0021_complete_dashboard_reads.sql", "0022_price_history_provenance.sql"]) {
+  for (const migration of ["0020_atomic_csv_imports.sql", "0021_complete_dashboard_reads.sql", "0022_price_history_provenance.sql", "0023_daily_price_alerts.sql"]) {
     if (migration.startsWith("0022")) await beforeProvenance?.();
     await db.exec(readFileSync(path.join(migrationsDir, migration), "utf8"));
   }
@@ -198,6 +198,17 @@ async function fileExists(filePath: string) {
     return false;
   }
 }
+
+itWithDb("devuelve el precio y cierre en COP de la misma observación disponible", async ({ isolatedDb: db }) => {
+  const asset = "00000000-0000-4000-8000-000000000023";
+  await db.query("insert into public.assets (id, ticker, asset_type, currency) values ($1, 'MOVE', 'STOCK', 'COP')", [asset]);
+  await db.query(`insert into public.market_prices
+    (asset_id, price, price_usd, previous_close, currency, source, observed_at, delayed_until) values
+    ($1, 10500, 2.7, 10000, 'COP', 'YAHOO', now() - interval '1 hour', null),
+    ($1, 15000, 4.0, 9000, 'COP', 'YAHOO', now(), now() + interval '1 hour')`, [asset]);
+  const { rows } = await db.query("select public.read_dashboard_latest_prices(array[$1]::uuid[]) as result", [asset]);
+  expect(rows).toMatchObject([{ result: { count: 1, rows: [{ currency: "COP", price: "10500.00000000", previous_close: "10000.00000000" }] } }]);
+});
 
 itWithDb("solo permite al servicio guardar cierres COP verificables y deduplica reintentos", async ({ isolatedDb: db }) => {
   const asset = "00000000-0000-4000-8000-000000000021";

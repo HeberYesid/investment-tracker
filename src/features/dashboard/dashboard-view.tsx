@@ -11,6 +11,7 @@ import type {
   SummaryResponse,
 } from "@/lib/validations/dashboard";
 
+import { DailyPriceAlerts } from "./daily-price-alerts";
 import { EvolutionChartLazy } from "./evolution-chart-lazy";
 
 export type DashboardViewPayload = {
@@ -62,6 +63,7 @@ export function DashboardView({ payload, range }: { payload: DashboardViewPayloa
         />
       )}
       {!payload.evolution && range}
+      {payload.summary?.dailyPriceMoves && <DailyPriceAlerts moves={payload.summary.dailyPriceMoves} />}
     </div>
   );
 }

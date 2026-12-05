@@ -14,6 +14,7 @@ export type FetchedQuote = {
   currency: string;
   observedAt: string;
   delayedUntil: string | null;
+  previousClose?: number;
 };
 
 export type YahooProviderErrorCode = "TRANSIENT" | "PERMANENT" | "RATE_LIMITED" | "NOT_FOUND";
@@ -35,6 +36,7 @@ type ChartResponse = {
         regularMarketPrice?: number | null;
         delayedPrice?: number | null;
         previousClose?: number | null;
+        chartPreviousClose?: number | null;
         currency?: string;
         regularMarketTime?: number;
       };
@@ -77,6 +79,14 @@ export function parseChartResponse(symbol: string, json: unknown): YahooProvider
       error: { code: "PERMANENT", message: "Yahoo: no usable price in chart response" },
     };
   }
+  // The quote endpoint requests exactly one session, so chartPreviousClose
+  // refers to the close before that session, including after a market holiday.
+  const previousClose = meta.previousClose ?? meta.chartPreviousClose;
+  const comparable = typeof previousClose === "number" && Number.isFinite(previousClose) && previousClose > 0
+    && meta.symbol?.toUpperCase() === symbol.toUpperCase()
+    && (meta.currency === "USD" || meta.currency === "COP")
+    && typeof meta.regularMarketTime === "number" && meta.regularMarketTime > 0
+    && typeof meta.regularMarketPrice === "number" && meta.regularMarketPrice === price;
   const observedAt = typeof meta.regularMarketTime === "number"
     ? new Date(meta.regularMarketTime * 1000).toISOString()
     : new Date().toISOString();
@@ -88,6 +98,7 @@ export function parseChartResponse(symbol: string, json: unknown): YahooProvider
       currency: meta.currency ?? "USD",
       observedAt,
       delayedUntil: null,
+      ...(comparable ? { previousClose } : {}),
     },
   };
 }

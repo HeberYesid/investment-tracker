@@ -228,6 +228,7 @@ Deno.serve(async (request: Request) => {
       const { error: insertError } = await supabase.from("market_prices").insert({
         asset_id: job.assetId,
         price: quote.priceUsd,
+        ...(quote.previousClose === undefined ? {} : { previous_close: quote.previousClose }),
         price_usd: priceUsd,
         currency,
         source: job.isBenchmark ? "BENCHMARK" : "YAHOO",

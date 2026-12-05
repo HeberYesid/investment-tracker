@@ -28,7 +28,18 @@ const currentAmounts = {
   unrealizedPnlUsd: DecimalUsd.nullable(), totalPnlUsd: DecimalUsd.nullable(), returnPct: z.number().nullable(),
 };
 
+const DailyPriceMoves = z.object({
+  tracked: z.number().int(),
+  evaluated: z.number().int(),
+  alerts: z.array(z.object({
+    assetId: z.string(), ticker: z.string(), currency: z.enum(["COP", "USD"]),
+    price: z.string(), previousClose: z.string(), percent: z.number(), observedAt: z.string(),
+  })),
+});
+export type DailyPriceMoves = z.infer<typeof DailyPriceMoves>;
+
 export const SummaryResponse = z.object({
+  dailyPriceMoves: DailyPriceMoves.optional(),
   ...ledgerFields,
   ...currentAmounts,
   hasActiveTrades: z.boolean(),

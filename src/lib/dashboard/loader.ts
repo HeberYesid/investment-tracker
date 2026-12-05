@@ -23,7 +23,7 @@ export type DashboardData = {
   portfolioId: string;
 };
 
-type CachedLedgerPrice = LedgerPrice & { source?: string };
+type CachedLedgerPrice = LedgerPrice & { source?: string; price?: string; currency?: string; previous_close?: string | null };
 export type DashboardDataWithLedger = DashboardData & {
   assets: LedgerAsset[];
   ledgerTrades: LedgerTrade[];
@@ -44,7 +44,8 @@ const tradeRow = z.object({
 const timestamp = z.iso.datetime({ offset: true });
 const marketPrice = z.object({ asset_id: z.guid(), price_usd: decimalText, observed_at: timestamp });
 const historyRow = marketPrice.extend({ id: z.guid() });
-const latestRow = marketPrice.extend({ delayed_until: timestamp.nullable(), source: z.string() });
+const latestRow = marketPrice.extend({ delayed_until: timestamp.nullable(), source: z.string(),
+  price: decimalText.optional(), currency: z.string().optional(), previous_close: decimalText.nullish() });
 
 function readCompleteRows<Row>(data: unknown, schema: z.ZodType<Row>, identify: (row: Row) => string): Row[] {
   const parsed = z.object({ count: z.int().nonnegative(), rows: z.array(schema) }).safeParse(data);

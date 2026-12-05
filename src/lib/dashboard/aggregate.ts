@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { aggregateCurrentReturns, projectDistribution, projectSummary } from "@/lib/calculations/current-valuation";
+import { dailyPriceMoves } from "@/lib/dashboard/daily-price-moves";
 import { projectEvolution } from "@/lib/dashboard/history";
 import { projectHistoricalPerformance } from "@/lib/calculations/historical-performance";
 import { buildDashboardValuation } from "@/lib/dashboard/current";
@@ -84,6 +85,7 @@ export async function loadDashboardAggregate(
 
   const summary: SummaryResponse = {
     ...current,
+    ...(!valued.unknownPosition ? { dailyPriceMoves: dailyPriceMoves(valued.positions, data.ledgerPrices, now) } : {}),
     twr,
     ...(current.equityUsd === null ? {} : { valuationDate: now.toISOString().slice(0, 10) }),
     ...(snapshot.sync ? { sync: snapshot.sync } : {}),
