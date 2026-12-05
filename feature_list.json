@@ -312,6 +312,18 @@
       ],
       "sdd": true,
       "status": "in_progress"
+    },
+    {
+      "id": 27,
+      "name": "daily-price-alerts",
+      "title": "Alertas de precio diarias en el resumen",
+      "description": "Mostrar posiciones abiertas cuyo precio de mercado varía al menos un 5 % frente al cierre anterior.",
+      "acceptance": [
+        "El umbral incluye +5 % y −5 % en la moneda de cotización antes de redondear",
+        "Cada activo aparece una sola vez con los dos precios y la hora de observación",
+        "Las posiciones cerradas quedan fuera y la interfaz indica cuántos activos esperan datos comparables"
+      ],
+      "status": "done"
     }
   ]
 }

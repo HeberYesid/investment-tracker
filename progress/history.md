@@ -82,3 +82,8 @@
 <!-- SESIÓN: 2026-12-03 | Feature: audit-portfolio-data-integrity | Agente: opencode | Resultado: done -->
 
 - Cerrada la feature 25 con 6/6 tareas sobre `main` en `a6c885f8`: confirmación CSV transaccional, lecturas completas, histórico acreditado y conciliación de eToro. La revisión independiente aprobó `5844748` con `node init-full.mjs`, tipos, build y 19 E2E. Se comprobaron las 20 migraciones, la concurrencia y la recuperación en PostgreSQL/PostgREST local. El XLSX real de eToro queda aplazado por acuerdo con el usuario. [Evidencia y reversión](impl_audit-portfolio-data-integrity.md#revisión-de-la-adaptación).
+
+<!-- SESIÓN: 2026-12-05 | Feature: daily-price-alerts | Resultado: done -->
+
+- El resumen muestra las subidas y bajadas del 5 % o más en posiciones abiertas, en COP o USD según su cotización. Se verificaron el cálculo, los datos incompletos, la lectura de precios y la presentación. [Pruebas de umbral](../src/__tests__/dashboard/daily-price-moves.test.ts) y [prueba de interfaz](../src/__tests__/dashboard/daily-price-alerts.test.tsx).
+- Para activar las alertas en una instalación existente, aplicar primero la migración `0023_daily_price_alerts.sql` y publicar la función `sync-prices` y la aplicación. La siguiente cotización comparable aportará el cierre anterior.

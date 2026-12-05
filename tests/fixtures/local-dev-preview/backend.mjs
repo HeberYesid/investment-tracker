@@ -103,7 +103,8 @@ export async function startPreviewBackend({ charts = false } = {}) {
         const prices = rpc === "read_dashboard_price_history" ? (charts ? chartHistory : normalHistory)
           .filter(({ observed_at }) => Date.parse(observed_at) >= Date.parse(body.p_from) && Date.parse(observed_at) < Date.parse(body.p_to))
           : (charts ? [market(asset.id, "110"), market(chartAsset.id, "110")] : [market(asset.id, "132")]);
-        const rows = prices.filter(({ asset_id }) => body.p_asset_ids?.includes(asset_id)).map((item) => ({ ...item, source: "YAHOO" }));
+        const rows = prices.filter(({ asset_id }) => body.p_asset_ids?.includes(asset_id)).map((item) => ({ ...item, source: "YAHOO",
+          ...(rpc === "read_dashboard_latest_prices" ? { price: item.price_usd, currency: "USD", previous_close: "120" } : {}) }));
         return send({ count: rows.length, rows });
       }
       if (method !== "GET") return deny();
