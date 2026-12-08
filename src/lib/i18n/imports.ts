@@ -15,7 +15,9 @@ export const importLabels = {
     purchaseDate: "Fecha de compra",
     purchaseDateHelp: "Se usará para todas las posiciones del portafolio",
     fxRate: "TRM (1 USD a COP)",
-    fxRatePlaceholder: "Ej: 3900",
+    fxRatePlaceholder: "Ej: 4000",
+    fxRateFormat: "Escríbela sin separadores de miles, por ejemplo, 4000.",
+    invalidFxRate: "Ingresa una TRM válida sin separadores de miles, por ejemplo, 4000.",
     fxRateHelpTrii:
       "Usa la TRM vigente el día de la operación. Se aplica una sola tasa por archivo; si hay tasas distintas, separa el extracto por tasa antes de importar.",
     fxRateHelpEtrading:

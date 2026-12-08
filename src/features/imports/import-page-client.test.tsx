@@ -77,6 +77,25 @@ describe("ImportPageClient role-aware rendering", () => {
   });
 });
 
+it("envía la TRM tal como se escribió y muestra el error de la vista previa", async () => {
+  const labels = getImportLabels();
+  const message = "Ingresa una TRM válida sin separadores de miles, por ejemplo, 4000.";
+  vi.mocked(fetch).mockImplementation(async (url) => url === "/api/v1/imports/csv/preview"
+    ? Response.json({ error: { message } }, { status: 400 })
+    : Response.json({ data: [] }));
+  render(<ImportPageClient portfolioId={portfolioId} readOnly={false} />);
+  fireEvent.click(screen.getByRole("button", { name: /Trii/ }));
+  fireEvent.change(screen.getByLabelText(labels.dragDrop), {
+    target: { files: [new File(["fixture"], "trii.csv")] },
+  });
+  fireEvent.change(screen.getByLabelText(labels.fxRate), { target: { value: "4.000" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.preview }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  const previewCall = vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/v1/imports/csv/preview");
+  expect((previewCall?.[1]?.body as FormData).get("fx_rate_to_usd")).toBe("4.000");
+});
+
 it("xtb_no_oculta_cargos_reconocidos: muestra el motivo sin candidata, referencia ni confirmación", async () => {
   const labels = getImportLabels();
   const reason = labels.xtbFeeIssues.XTB_FEE_AMOUNT;

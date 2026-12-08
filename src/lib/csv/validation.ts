@@ -1,7 +1,20 @@
 import type { CsvParseRow, ParsedCsvTrade, RawCsvRow } from "./types";
 import type { BrokerCode } from "@/lib/reference/brokers";
-import { TradeQuantityInput } from "@/lib/validations/trades";
+import { TradeFxInput, TradeQuantityInput } from "@/lib/validations/trades";
 import { getImportLabels } from "@/lib/i18n/imports";
+
+export function parseImportCopToUsdRate(raw: string): number | null {
+  const value = raw.trim();
+  const isDecimal = /^\d+(?:[.,]\d+)?$/.test(value);
+  const looksGrouped = /^0*\d{1,3}[.,]\d{3}$/.test(value);
+  if (!isDecimal || looksGrouped) return null;
+
+  const result = TradeFxInput.safeParse({
+    currency_original: "COP",
+    fx_rate_to_usd: 1 / Number(value.replace(",", ".")),
+  });
+  return result.success ? result.data.fx_rate_to_usd : null;
+}
 
 export type RowValidation = {
   rowNumber: number;

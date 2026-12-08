@@ -2,18 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { requireApiUserWithPortfolio } from "@/lib/api/auth";
 import { getCsvParser } from "@/lib/csv/registry";
-import { validateParsedRows } from "@/lib/csv/validation";
-import type { BrokerCode } from "@/lib/reference/brokers";
+import { parseImportCopToUsdRate, validateParsedRows } from "@/lib/csv/validation";
+import { BROKER_SEEDS } from "@/lib/reference/brokers";
 import { CsvImportHeader } from "@/lib/csv/import-rows";
 import { badRequest, forbidden, serverError } from "@/lib/api/errors";
 import { errors } from "@/lib/i18n/errors";
-
-const validBrokers: BrokerCode[] = [
-  "ETORO",
-  "XTB",
-  "TRII",
-  "ETRADING_BANCOLOMBIA",
-];
+import { getImportLabels } from "@/lib/i18n/imports";
 
 const uuidRegex =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,10 +53,14 @@ export async function POST(request: NextRequest) {
       return badRequest("portfolio_id no es un UUID válido.");
     }
 
-    const brokerCode = brokerCodeRaw as BrokerCode;
-    if (!validBrokers.includes(brokerCode)) {
+    const brokerDefinition = BROKER_SEEDS.find(({ code }) => code === brokerCodeRaw);
+    if (!brokerDefinition) {
       return badRequest("Bróker no soportado.");
     }
+    const { code: brokerCode, defaultCurrency } = brokerDefinition;
+    const fxRateToUsd = defaultCurrency === "USD" ? 1
+      : parseImportCopToUsdRate(typeof fxRateRaw === "string" ? fxRateRaw : "");
+    if (fxRateToUsd === null) return badRequest(getImportLabels().invalidFxRate);
 
     const arrayBuffer = await file.arrayBuffer();
 
@@ -85,20 +83,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (typeof fxRateRaw === "string" && fxRateRaw.length > 0) {
-      const fxRate = Number.parseFloat(fxRateRaw);
-      if (!Number.isNaN(fxRate) && fxRate > 0) {
-        const fxRateToUsd = 1 / fxRate;
-        for (const trade of parsedTrades) {
-          if (!("issue" in trade) && trade.currency_original === "COP") {
-            trade.fx_rate_to_usd = fxRateToUsd;
-          }
-        }
-      }
-    }
-
     for (const trade of parsedTrades) {
-      if (!("issue" in trade) && trade.currency_original === "USD" && trade.fx_rate_to_usd === 0) {
+      if ("issue" in trade) continue;
+      if (trade.currency_original === "COP" && defaultCurrency === "COP") {
+        trade.fx_rate_to_usd = fxRateToUsd;
+      } else if (trade.currency_original === "USD" && trade.fx_rate_to_usd === 0) {
         trade.fx_rate_to_usd = 1;
       }
     }

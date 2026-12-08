@@ -237,9 +237,8 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
       formData.append("file", state.file);
       formData.append("broker_code", state.brokerCode);
 
-      const fxRateNum = Number.parseFloat(state.fxRate);
-      if (!Number.isNaN(fxRateNum) && fxRateNum > 0) {
-        formData.append("fx_rate_to_usd", String(fxRateNum));
+      if (state.fxRate) {
+        formData.append("fx_rate_to_usd", state.fxRate);
       }
 
       if (state.brokerCode === "ETRADING_BANCOLOMBIA") {
@@ -341,7 +340,7 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
     if (!state.file) {
       previewHelp = isEtrading ? labels.previewRequirementsEtrading
         : isCop ? labels.previewRequirementsCop : labels.previewFileRequired;
-    } else if (isCop && !(Number(state.fxRate) > 0)) {
+    } else if (isCop && !state.fxRate.trim()) {
       previewHelp = labels.previewMissingFx;
     }
   }
@@ -455,8 +454,8 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
               <input
                 id="fx_rate"
                 aria-describedby="fx-rate-help"
-                type="number"
-                step="any"
+                type="text"
+                inputMode="decimal"
                 placeholder={labels.fxRatePlaceholder}
                 value={state.fxRate}
                 onChange={(e) =>
@@ -465,7 +464,7 @@ function ImportWizard({ portfolioId }: { portfolioId: string }) {
                 className={inputClass}
               />
               <p id="fx-rate-help" className="text-sm text-text-secondary">
-                {isEtrading ? labels.fxRateHelpEtrading : labels.fxRateHelpTrii}
+                {labels.fxRateFormat} {isEtrading ? labels.fxRateHelpEtrading : labels.fxRateHelpTrii}
               </p>
             </div>
           )}
