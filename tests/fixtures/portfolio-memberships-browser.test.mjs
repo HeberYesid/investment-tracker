@@ -412,6 +412,35 @@ async function previewCsv(page, name, portfolioId, mixed = false) {
   return response.json();
 }
 
+test("Chrome: rechaza la TRM ambigua y guarda la vista previa con la TRM corregida", { timeout: 45_000 }, async () => {
+  const context = await session("owner");
+  try {
+    const page = await context.newPage();
+    const historyLoaded = page.waitForResponse(`${origin}/api/v1/imports/history`);
+    await page.goto(`${origin}/import`);
+    await historyLoaded;
+    await page.getByRole("button", { name: /Trii/ }).click();
+    await page.locator('input[type="file"]').setInputFiles("tests/fixtures/csv/trii-ci-buy.csv");
+    const rate = page.getByRole("textbox", { name: "TRM (1 USD a COP)" });
+    await rate.fill("4.000");
+    const before = imports.length;
+    const rejected = await submitForm(page, "/api/v1/imports/csv/preview", "Vista previa", a);
+    assert.equal(rejected.status(), 400);
+    await page.getByRole("alert").filter({ hasText: /sin separadores de miles.*4000/ }).waitFor();
+    assert.equal(imports.length, before);
+
+    await rate.fill("4000");
+    const accepted = await submitForm(page, "/api/v1/imports/csv/preview", "Vista previa", a);
+    assert.equal(accepted.status(), 200);
+    await page.getByRole("heading", { name: "Vista previa", exact: true }).waitFor();
+    assert.equal(imports.length, before + 1);
+    const { import: saved, rows: [candidate] } = await accepted.json();
+    assert.equal(candidate.parsed.fx_rate_to_usd, 0.00025);
+    assert.equal(candidate.parsed.price_original * candidate.parsed.fx_rate_to_usd, 10);
+    assert.equal(rows.find(({ import_id }) => import_id === saved.id)?.parsed_data_json.fx_rate_to_usd, 0.00025);
+  } finally { await context.close(); }
+});
+
 test("Chrome público: demo y redirección de rutas privadas", async () => {
   const context = await session();
   try {

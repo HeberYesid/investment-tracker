@@ -366,6 +366,78 @@ describe("cierre_con_fee_persistido_muestra_18_por_dos_entradas", () => {
 });
 
 describe("POST /api/v1/imports/csv/preview", () => {
+  describe("TRM de extractos en COP", () => {
+    const brokers = [
+      {
+        code: "TRII",
+        file: "trii.csv",
+        content: "Fecha y hora,Símbolo de la acción,Tipo de orden,Estado,Acciones completadas,Precio por acción,Valor comisión\n14 may 2026,ECO,Compra,Aprobado,1,40000,0",
+      },
+      {
+        code: "ETRADING_BANCOLOMBIA",
+        file: "etrading.xls",
+        content: "<table><tr><th>Especie</th><th>Cant Total</th><th>Precio Promedio</th></tr><tr><td>ECO</td><td>1</td><td>40.000</td></tr></table>",
+      },
+    ];
+
+    function upload(broker: (typeof brokers)[number], rate: string | null) {
+      const form = new FormData();
+      form.set("file", new File([broker.content], broker.file));
+      form.set("broker_code", broker.code);
+      form.set("purchase_date", "2026-05-14");
+      if (rate !== null) form.set("fx_rate_to_usd", rate);
+      return previewPost(new NextRequest("http://localhost/api/v1/imports/csv/preview", {
+        method: "POST",
+        body: form,
+      }));
+    }
+
+    beforeEach(() => {
+      mockSupabase.from.mockReturnValue({
+        select: () => ({ eq: () => ({ single: async () => ({ data: { id: TEST_BROKER_ID } }) }) }),
+      });
+      mockSupabase.rpc.mockImplementation(async (_name, args) => ({
+        data: previewHeader(args.p_rows),
+        error: null,
+      }));
+    });
+
+    it.each(brokers)("en $code conserva COP 40.000 y aplica USD 10 con TRM 4000", async (broker) => {
+      const response = await upload(broker, "4000");
+      expect(response.status).toBe(200);
+      const { rows: [row] } = await response.json();
+      expect(row).toMatchObject({
+        valid: true,
+        parsed: { price_original: 40000, currency_original: "COP", fx_rate_to_usd: 0.00025 },
+      });
+      expect(row.parsed.price_original * row.parsed.fx_rate_to_usd).toBe(10);
+      expect(mockSupabase.rpc).toHaveBeenCalledWith("save_csv_import_preview", expect.objectContaining({
+        p_rows: [expect.objectContaining({ parsed_data_json: row.parsed, validation_status: "VALID" })],
+      }));
+    });
+
+    it.each(brokers)("en $code rechaza 4.000 antes de guardar la vista previa", async (broker) => {
+      const response = await upload(broker, "4.000");
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { message: expect.stringContaining("4000") } });
+      expect(mockSupabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it.each(["4,000", "4000abc", "1", "1000000000", null])("rechaza la TRM inválida %s antes de guardar", async (rate) => {
+      const response = await upload(brokers[0], rate);
+      expect(response.status).toBe(400);
+      expect(mockSupabase.rpc).not.toHaveBeenCalled();
+    });
+
+    it.each(["4000,25", "4000.25"])("admite la TRM con decimales %s", async (rate) => {
+      const response = await upload(brokers[0], rate);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        rows: [expect.objectContaining({ valid: true, parsed: expect.objectContaining({ fx_rate_to_usd: 0.00024998 }) })],
+      });
+    });
+  });
+
   it("si falla el segundo lote de 1.001 candidatas no publica un encabezado confirmable", async () => {
     const rows = Array.from({ length: 1001 }, (_, index): XtbRow => ["SEC fee", "ACME.US", "2025-01-18", -(index + 1)]);
     const form = new FormData();

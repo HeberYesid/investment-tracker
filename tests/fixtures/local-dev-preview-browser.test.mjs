@@ -367,7 +367,8 @@ test("ui_polish_mantiene_pantallas_controles_y_foco_a_320px", { timeout: 240_000
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     assert.ok(await file.evaluate((element) => element.matches(":focus-visible") && getComputedStyle(element.closest("label")).outlineStyle !== "none"));
-    const fxRate = page.getByRole("spinbutton", { name: "TRM (1 USD a COP)" });
+    const fxRate = page.getByRole("textbox", { name: "TRM (1 USD a COP)" });
+    assert.equal(await fxRate.getAttribute("inputmode"), "decimal");
     const fxHelp = await fxRate.getAttribute("aria-describedby");
     assert.ok(fxHelp);
     assert.match(await page.locator(`#${fxHelp}`).innerText(), /una sola tasa por archivo/i);
