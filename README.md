@@ -18,13 +18,13 @@ Usa Node.js 22 o superior y pnpm 11.5.2 (`package.json`). Desde la raíz, instal
 pnpm install --frozen-lockfile
 ```
 
-Para probar el inicio de sesión y guardar datos, completa la sección **Environment**, aplica las migraciones de `supabase/migrations/` en orden a tu proyecto Supabase y configura Auth según la sección **Authentication**. Luego inicia el servidor:
+Para probar el inicio de sesión y guardar datos, completa las [variables de entorno](#environment), aplica en orden las migraciones de `supabase/migrations/` a tu proyecto Supabase y sigue la [guía de acceso](#acceso-y-cuentas). Luego inicia el servidor:
 
 ```bash
 pnpm dev
 ```
 
-Abre [http://127.0.0.1:3000](http://127.0.0.1:3000) si usas el `NEXT_PUBLIC_SITE_URL` del ejemplo. Mantén el mismo origen en el navegador, la variable y la configuración de Auth.
+Abre la app en [http://127.0.0.1:3000](http://127.0.0.1:3000) si usas el `NEXT_PUBLIC_SITE_URL` del ejemplo. Usa el mismo esquema, host y puerto al abrir la app y configurar sus redirecciones.
 
 ### Vista previa local con datos ficticios
 
@@ -51,35 +51,32 @@ Never expose `SUPABASE_SERVICE_ROLE_KEY` in browser code or `NEXT_PUBLIC_` varia
 
 ## Setup y entorno
 
-- Copiar `.env.example` a `.env.local`. Variables requeridas: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL` (en dev `http://127.0.0.1:3000`).
-- `NEXT_PUBLIC_SITE_URL` se usa en el magic link de Supabase Auth (`${SITE_URL}/auth/callback?next=...`).
 - `ADMIN_CACHE_TOKEN` (server-only) autoriza a las Edge Functions a invalidar tags de Next cache vía `POST /api/v1/admin/cache/invalidate`. Generar con `openssl rand -hex 32`.
-- Auth setup manual por proyecto (ver `.env.example` final): URL Configuration → Site URL = `NEXT_PUBLIC_SITE_URL`, Additional Redirect URLs = `${NEXT_PUBLIC_SITE_URL}/auth/callback`.
 - Por cada DB, insertar en `public.sync_settings` (`EDGE_FUNCTION_BASE`, `SUPABASE_ANON_KEY`) — **no commitear valores reales**.
 
-## Authentication
+## Acceso y cuentas
 
-Phase 4 wires up Supabase Auth with magic-link sign-in. The flow is:
+Abre `/login` y elige la opción que corresponda.
 
-1. User visits `/login` and submits an email.
-2. Supabase sends a magic link with a `redirectTo` pointing at `${NEXT_PUBLIC_SITE_URL}/auth/callback?next=...`.
-3. The callback route exchanges the code for a session, sets the auth cookies, and redirects.
-4. `src/proxy.ts` delega el control de sesión en `src/lib/supabase/middleware.ts`. La portada `/` es pública; las páginas protegidas redirigen a `/login` si no hay sesión y las API protegidas devuelven `401`.
-5. On signup, a Postgres trigger creates a row in `public.profiles`, a default portfolio named `Mi portafolio`, and an `OWNER` row in `public.portfolio_members` for the new user.
+- **Iniciar sesión**. Ingresa el correo y la contraseña de tu cuenta.
+- **Crear cuenta**. En `/auth/signup`, elige una contraseña. Si Supabase exige confirmar el correo, abre el enlace en el mismo navegador. Si la confirmación está desactivada, la sesión se inicia al registrarte. Cada cuenta nueva recibe un portafolio llamado **Mi portafolio** con el rol `OWNER`.
+- **Enviar enlace mágico**. Escribe tu correo y abre el enlace en el mismo navegador. El botón solo usa el correo y puede crear una cuenta si Supabase permite el registro.
+- **Configurar o recuperar contraseña**. En `/auth/recovery`, solicita un enlace para una cuenta existente. Ábrelo en el mismo navegador para llegar a `/auth/recovery/update`, elige una contraseña y guárdala. Luego puedes usarla para entrar desde `/login`.
 
-To enable Auth in your Supabase project (one-time, manual):
+La portada `/` es pública. Si quieres comprobar que la sesión quedó iniciada, abre **Operaciones** (`/trades`). Esa página redirige a `/login` cuando falta una sesión y las API protegidas devuelven `401`.
 
-1. **Authentication → Providers → Email**: leave enabled.
-2. **Authentication → URL Configuration**:
-   - Site URL: `${NEXT_PUBLIC_SITE_URL}`
-   - Additional Redirect URLs: `${NEXT_PUBLIC_SITE_URL}/auth/callback`
-3. **Authentication → Email Templates → Magic link**: customize the sender name if you want.
-4. To drop any orphan portfolios left over from pre-auth MVP testing:
-   ```sql
-   delete from public.portfolios where user_id is null;
-   ```
+### Configurar Supabase Auth
 
-Application code never uses the service-role key for normal requests. It only exists for trusted server tasks (e.g. background jobs) and is exposed via `createServiceSupabaseClient()`. All Route Handlers and Server Components go through `createUserSupabaseClient()`, which is bound to the request cookies and therefore subject to RLS.
+1. En **Authentication → Sign In / Providers → Email**, habilita el proveedor de correo. Activa **Allow new users to sign up** si quieres permitir altas desde la app y **Confirm email** si quieres exigir la confirmación del correo antes de la primera sesión. [Configuración de correo y contraseña](https://supabase.com/docs/guides/auth/passwords)
+2. En **Authentication → URL Configuration**, define **Site URL** como el origen principal de la app en ese proyecto. Añade estas dos URLs de redirección para cada origen desde el que uses la app. Los ejemplos corresponden al `NEXT_PUBLIC_SITE_URL` local de arriba. [Configuración de redirecciones](https://supabase.com/docs/guides/auth/redirect-urls)
+
+   | Flujo | URL de redirección |
+   | --- | --- |
+   | Confirmación de registro y enlace mágico | `http://127.0.0.1:3000/auth/callback` |
+   | Recuperación de contraseña | `http://127.0.0.1:3000/auth/callback?flow=recovery` |
+
+3. Para habilitar la recuperación, añade `AUTH_RECOVERY_SECRET` al entorno del servidor. Genera 32 bytes en hexadecimal con `openssl rand -hex 32` y usa el valor como variable privada, sin el prefijo `NEXT_PUBLIC_`.
+4. Usa las plantillas estándar de confirmación, enlace mágico y recuperación con `{{ .ConfirmationURL }}`. Para la recuperación, verifica que el enlace termine llevando a la app con `flow=recovery` en la URL del callback. Si el correo no llega, comprueba el destinatario y la configuración de correo de Supabase. El SMTP integrado restringe el envío a miembros autorizados del equipo. Para enviar a otros destinatarios, configura SMTP propio. [Plantillas de correo](https://supabase.com/docs/guides/auth/auth-email-templates) · [SMTP de Supabase Auth](https://supabase.com/docs/guides/auth/auth-smtp)
 
 ### Sharing a portfolio
 
