@@ -16,6 +16,7 @@ vi.mock("@/lib/supabase/server", () => ({ createServiceSupabaseClient: () => ser
 vi.mock("@/lib/dashboard/loader", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/dashboard/loader")>(),
   loadDashboardData: (...args: unknown[]) => loadDashboardDataMock(...args),
+  loadCurrentDashboardData: (...args: unknown[]) => loadDashboardDataMock(...args),
   groupHistoricalPricesByAsset: (rows: unknown) =>
     groupHistoricalPricesByAssetMock(rows),
   loadMonthlyClosingPrices: (...args: unknown[]) => loadMonthlyClosingPricesMock(...args),
@@ -23,12 +24,17 @@ vi.mock("@/lib/dashboard/loader", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/dashboard/snapshot", () => ({
+  loadDashboardFreshness: async () => ({}),
   loadSnapshot: (data: DashboardDataWithLedger, supabase: SupabaseClient) =>
     loadSnapshotMock(data, supabase),
 }));
 
-import { loadDashboardAggregate } from "@/lib/dashboard/aggregate";
-import { DEMO_PORTFOLIO_ID, loadDemoDashboardAggregate } from "@/lib/dashboard/demo-loader";
+vi.mock("@/lib/calculations/current-valuation", { spy: true });
+vi.mock("@/lib/calculations/historical-performance", { spy: true });
+import { aggregateCurrentReturns, projectDistribution } from "@/lib/calculations/current-valuation";
+import { projectHistoricalPerformance } from "@/lib/calculations/historical-performance";
+import { loadDashboardAggregate, loadDashboardPage } from "@/lib/dashboard/aggregate";
+import { DEMO_PORTFOLIO_ID, loadDemoDashboardPage } from "@/lib/dashboard/demo-loader";
 
 const PORTFOLIO_ID = "p1";
 const assetId = "30000000-0000-4000-8000-000000000001";
@@ -122,6 +128,40 @@ describe("loadDashboardAggregate", () => {
     vi.useRealTimers();
   });
 
+  it("hidrata el rango con una serie y sin cálculos de otras vistas", async () => {
+    const supabase = {} as SupabaseClient;
+    const options = { evolutionFrom: "2025-02-01", evolutionTo: "2025-03-31" };
+    loadDashboardDataMock.mockResolvedValue(buildDashboardData());
+    loadSnapshotMock.mockResolvedValue(buildSnapshot({ benchmark: {
+      symbol: "^GSPC", label: "S&P 500", normalizedTo: 100, isStale: false,
+      from: "2025-02-28", to: "2025-03-31", lastObservedAt: "2025-03-31T20:00:00Z",
+      points: [{ date: "2025-02-28", value: 100 }, { date: "2025-03-31", value: 105 }],
+    } }));
+    const full = await loadDashboardAggregate(PORTFOLIO_ID, supabase, "full", options);
+    expect(groupHistoricalPricesByAssetMock).toHaveBeenCalledTimes(2);
+    expect(full.returns?.rows).toHaveLength(1);
+    expect(full.snapshot.benchmark?.points).toHaveLength(2);
+    const visible = { summary: full.summary, evolution: full.evolution };
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+    expect([bytes(full), bytes(visible)]).toMatchInlineSnapshot(`
+      [
+        1917,
+        682,
+      ]
+    `);
+    vi.clearAllMocks();
+
+    const page = await loadDashboardPage(PORTFOLIO_ID, supabase, options);
+    expect(page).toStrictEqual(visible);
+    expect(bytes(page)).toBeLessThan(bytes(full));
+    expect(loadDashboardDataMock).toHaveBeenCalledTimes(1);
+    expect(groupHistoricalPricesByAssetMock).toHaveBeenCalledTimes(1);
+    expect(loadSnapshotMock).not.toHaveBeenCalled();
+    expect(aggregateCurrentReturns).not.toHaveBeenCalled();
+    expect(projectDistribution).not.toHaveBeenCalled();
+    expect(projectHistoricalPerformance).not.toHaveBeenCalled();
+  });
+
   it("returns only snapshot for the advanced scope", async () => {
     const data = buildDashboardData();
     loadDashboardDataMock.mockResolvedValue(data);
@@ -196,8 +236,8 @@ describe("loadDashboardAggregate", () => {
     const base = await loadDashboardAggregate(PORTFOLIO_ID, supabase);
     expect(base).not.toHaveProperty("monthlySummary");
     expect(await loadDashboardAggregate(PORTFOLIO_ID, supabase, "advanced")).toEqual({ snapshot: base.snapshot });
-    expect(await loadDemoDashboardAggregate()).toEqual(base);
-    const filteredDemo = await loadDemoDashboardAggregate({ evolutionFrom: "2026-04-01", evolutionTo: "2026-04-30" });
+    expect(await loadDemoDashboardPage()).toEqual({ summary: base.summary, evolution: base.evolution });
+    const filteredDemo = await loadDemoDashboardPage({ evolutionFrom: "2026-04-01", evolutionTo: "2026-04-30" });
     expect(filteredDemo.evolution?.points.map(({ date }) => date)).toEqual(["2026-04-30"]);
     expect(filteredDemo.summary).toEqual(base.summary);
     expect(filteredDemo).not.toHaveProperty("monthlySummary");
@@ -276,14 +316,14 @@ describe("loadDashboardAggregate", () => {
       { quote_date: "2026-06-01", yahoo_symbol: "CURRENT.CL", price_usd: "99" },
     ];
     const fetchStored: typeof fetch = async (input, init) => {
-      const url = new URL(new Request(input, init).url);
-      expect(url.pathname).toBe("/rest/v1/monthly_cop_prices");
-      expect(url.searchParams.get("asset_id")).toBe(`eq.${copId}`);
-      const { searchParams } = url;
-      const [from, until] = searchParams.getAll("quote_date").map((filter) => filter.slice(3));
-      return Response.json(supplyVerified ? rows.filter((row) =>
-        row.yahoo_symbol === searchParams.get("yahoo_symbol")?.slice(3) && row.quote_date >= from && row.quote_date < until,
-      ).toReversed().slice(0, 1) : []);
+      const request = new Request(input, init);
+      expect(new URL(request.url).pathname).toBe("/rest/v1/rpc/read_monthly_cop_closes");
+      const { p_pairs, p_from, p_until } = await request.json();
+      expect(p_pairs).toEqual([{ asset_id: copId, yahoo_symbol: "CURRENT.CL" }]);
+      const selected = supplyVerified ? rows.filter((row) =>
+        row.yahoo_symbol === p_pairs[0].yahoo_symbol && row.quote_date >= p_from && row.quote_date < p_until,
+      ).toReversed().slice(0, 1).map((row) => ({ ...row, asset_id: copId })) : [];
+      return Response.json([{ result: { count: selected.length, rows: selected } }]);
     };
     const supabase = createClient("http://127.0.0.1:55421", "local-test", {
       auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchStored },

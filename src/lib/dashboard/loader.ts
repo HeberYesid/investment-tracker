@@ -30,6 +30,7 @@ export type DashboardDataWithLedger = DashboardData & {
   ledgerPrices: CachedLedgerPrice[];
   ledgerTradesComplete?: boolean;
 };
+export type CurrentDashboardData = Omit<DashboardDataWithLedger, "historicalPrices">;
 
 const decimalText = z.string().regex(/^-?\d+(?:\.\d+)?$/);
 const tradeRow = z.object({
@@ -307,30 +308,47 @@ export async function loadMonthlyCopClosingPrices(
 ): Promise<Map<string, string>> {
   const from = fromInclusive.slice(0, 10);
   const until = toExclusive.slice(0, 10);
-  const entries = [...assets];
   const prices = new Map<string, string>();
-  const batchSize = 8;
-  for (let start = 0; start < entries.length; start += batchSize) {
-    // La clave primaria resuelve cada símbolo sin paginar las cotizaciones de vínculos anteriores.
-    await Promise.all(entries.slice(start, start + batchSize).map(async ([assetId, symbol]) => {
-      const { data, error } = await supabase.from("monthly_cop_prices")
-        .select("quote_date, yahoo_symbol, price_usd::text")
-        .eq("asset_id", assetId)
-        .eq("yahoo_symbol", symbol)
-        .gte("quote_date", from)
-        .lt("quote_date", until)
-        .order("quote_date", { ascending: false })
-        .limit(1);
-      if (error || !data) throw new Error(error?.message ?? "Missing monthly COP price response");
-      for (const { quote_date, yahoo_symbol, price_usd } of data as unknown as Array<{ quote_date: string; yahoo_symbol: string; price_usd: string }>) {
-        const price = parseLedgerDecimal(price_usd);
-        if (yahoo_symbol === symbol && isCivilDate(quote_date) && quote_date >= from && quote_date < until && price !== null && price > 0n) {
-          prices.set(assetId, price_usd);
-        }
-      }
-    }));
+  if (!assets.size) return prices;
+  const { data, error } = await supabase.rpc("read_monthly_cop_closes", {
+    p_pairs: Array.from(assets, ([asset_id, yahoo_symbol]) => ({ asset_id, yahoo_symbol })),
+    p_from: from,
+    p_until: until,
+  });
+  if (error) throw new Error(error.message);
+  const [{ result }] = z.tuple([z.object({ result: z.unknown() })]).parse(data);
+  const rows = readCompleteRows(result, z.object({
+    asset_id: z.guid(), yahoo_symbol: z.string(), quote_date: z.string(), price_usd: z.string(),
+  }), (row) => row.asset_id);
+  for (const { asset_id, quote_date, yahoo_symbol, price_usd } of rows) {
+    const price = parseLedgerDecimal(price_usd);
+    if (yahoo_symbol === assets.get(asset_id) && isCivilDate(quote_date) &&
+        quote_date >= from && quote_date < until && price !== null && price > 0n) {
+      prices.set(asset_id, price_usd);
+    }
   }
   return prices;
+}
+
+const loadPortfolioRows = cache(loadTradesAndAssets);
+
+const withCurrentPrices = cache(async (
+  portfolioId: string,
+  supabase: SupabaseClient,
+  { assetIds, ...portfolio }: Awaited<ReturnType<typeof loadTradesAndAssets>>,
+): Promise<CurrentDashboardData> => {
+  const ledgerPrices = await loadLatestMarketPrices(assetIds, supabase);
+  return {
+    ...portfolio,
+    latestMarketPrices: toSnapshotMarketPrices(ledgerPrices),
+    ledgerPrices,
+    portfolioId,
+    ledgerTradesComplete: true,
+  };
+});
+
+export async function loadCurrentDashboardData(portfolioId: string, supabase: SupabaseClient) {
+  return withCurrentPrices(portfolioId, supabase, await loadPortfolioRows(portfolioId, supabase));
 }
 
 export const loadDashboardData = cache(
@@ -338,28 +356,18 @@ export const loadDashboardData = cache(
     portfolioId: string,
     supabase: SupabaseClient,
   ): Promise<DashboardDataWithLedger> => {
-    const { trades, ledgerTrades, assets, brokers, assetIds } = await loadTradesAndAssets(portfolioId, supabase);
-    const firstTradeDate = trades.reduce<string | null>((acc, trade) => {
+    const rows = await loadPortfolioRows(portfolioId, supabase);
+    const firstTradeDate = rows.trades.reduce<string | null>((acc, trade) => {
       if (!acc || trade.trade_date < acc) return trade.trade_date;
       return acc;
     }, null);
     const today = new Date().toISOString().slice(0, 10);
-    const [ledgerPrices, historicalPrices] = await Promise.all([
-      loadLatestMarketPrices(assetIds, supabase),
-      firstTradeDate ? loadHistoricalPrices(assetIds,
+    const [current, historicalPrices] = await Promise.all([
+      withCurrentPrices(portfolioId, supabase, rows),
+      firstTradeDate ? loadHistoricalPrices(rows.assetIds,
         new Date(Date.parse(firstTradeDate) - 7 * 86_400_000).toISOString(),
         new Date(Date.parse(today) + 86_400_000).toISOString(), supabase) : [],
     ]);
-    return {
-      trades,
-      ledgerTrades,
-      assets,
-      brokers,
-      latestMarketPrices: toSnapshotMarketPrices(ledgerPrices),
-      ledgerPrices,
-      historicalPrices,
-      portfolioId,
-      ledgerTradesComplete: true,
-    };
+    return { ...current, historicalPrices };
   },
 );

@@ -87,3 +87,7 @@
 
 - El resumen muestra las subidas y bajadas del 5 % o más en posiciones abiertas, en COP o USD según su cotización. Se verificaron el cálculo, los datos incompletos, la lectura de precios y la presentación. [Pruebas de umbral](../src/__tests__/dashboard/daily-price-moves.test.ts) y [prueba de interfaz](../src/__tests__/dashboard/daily-price-alerts.test.tsx).
 - Para activar las alertas en una instalación existente, aplicar primero la migración `0023_daily_price_alerts.sql` y publicar la función `sync-prices` y la aplicación. La siguiente cotización comparable aportará el cierre anterior.
+
+<!-- SESIÓN: 2026-12-25 | Feature: optimize-portfolio-runtime | Resultado: done -->
+
+- El panel hidrata solo resumen y evolución. Filtrar conserva las métricas y verifica el portafolio activo. En 360 compras la evolución diaria pasó de 64.980 aplicaciones a 360. El revisor aprobó R1–R8 y el cierre con un trabajador. [Mediciones y verificación](impl_optimize-portfolio-runtime.md). Aplicar [0024](../supabase/migrations/0024_monthly_cop_closes.sql) antes del consumidor de cierres COP.

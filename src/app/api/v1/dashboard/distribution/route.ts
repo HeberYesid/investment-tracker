@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { projectDistribution } from "@/lib/calculations/current-valuation";
 import { badRequest, serverError, validationError } from "@/lib/api/errors";
 import { requireApiUserWithPortfolio } from "@/lib/api/auth";
-import { loadDashboardData } from "@/lib/dashboard/loader";
+import { loadCurrentDashboardData } from "@/lib/dashboard/loader";
 import { buildDashboardValuation } from "@/lib/dashboard/current";
 import { DistributionQuery } from "@/lib/validations/dashboard";
 
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     ) {
       return badRequest("portfolio_id no coincide con tu portafolio.");
     }
-    const data = await loadDashboardData(portfolio.portfolioId, supabase);
+    const data = await loadCurrentDashboardData(portfolio.portfolioId, supabase);
 
     return NextResponse.json(projectDistribution(buildDashboardValuation(data), parsed.data.dim));
   } catch {

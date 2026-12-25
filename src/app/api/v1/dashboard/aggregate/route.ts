@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { serverError, validationError } from "@/lib/api/errors";
+import { badRequest, serverError, validationError } from "@/lib/api/errors";
 import { requireApiUserWithPortfolio } from "@/lib/api/auth";
 import {
   loadDashboardAggregate,
@@ -53,6 +53,9 @@ export async function GET(request: NextRequest) {
 
   try {
     const params = Object.fromEntries(request.nextUrl.searchParams);
+    if (params.portfolio_id && params.portfolio_id !== portfolio.portfolioId) {
+      return badRequest("portfolio_id no coincide con tu portafolio.");
+    }
     const parsed = AggregateQuery.safeParse(params);
     if (!parsed.success) return validationError(parsed.error.issues);
 

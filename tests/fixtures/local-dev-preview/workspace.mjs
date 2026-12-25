@@ -1,9 +1,7 @@
 import { cp, lstat, mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const fonts = fileURLToPath(new URL("../public-demo/fonts.cjs", import.meta.url));
 const sourceEntries = ["src", "public", "package.json", "next.config.ts", "postcss.config.mjs", "tsconfig.json"];
 const systemKeys = new Set(["PATH", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "LANG", "LC_ALL"]);
 
@@ -61,7 +59,6 @@ export function createPreviewEnvironment(workspace, { app, backend, publicKey, s
     ANNUAL_HISTORY_FIXTURE_ORIGIN: backend,
     NEXT_TELEMETRY_DISABLED: "1",
     NEXT_DISABLE_SWC_WASM: "1",
-    NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fonts,
     // libuv en Windows no vigila de forma fiable el árbol con dependencias enlazadas.
     ...(process.platform === "win32" && { WATCHPACK_POLLING: "1000" }),
     LOG_LEVEL: "error",

@@ -1,4 +1,4 @@
-import { buildPositionLedger, isCivilDate, parseLedgerDecimal, QUANTITY_SCALE, type LedgerTrade } from "./position-ledger";
+import { createPositionLedgerCursor, isCivilDate, parseLedgerDecimal, QUANTITY_SCALE, type LedgerTrade } from "./position-ledger";
 
 export type EvolutionGranularity = "daily" | "monthly";
 export type EvolutionPoint = { date: string; valueUsd: number };
@@ -88,9 +88,7 @@ export function buildPortfolioValueSeries(trades: readonly LedgerTrade[], option
   const now = options.today ?? new Date();
   const today = dayKey(now.getTime());
   const granularity = options.granularity ?? "monthly";
-  const active = trades.filter((trade) => trade.deleted_at === null);
-  const sorted = active.filter((trade) => isCivilDate(trade.trade_date))
-    .sort((a, b) => a.trade_date.localeCompare(b.trade_date) || a.id.localeCompare(b.id));
+  const { datedTrades: sorted, hasInvalidDates, advanceThrough } = createPositionLedgerCursor(trades);
   const first = sorted[0]?.trade_date;
   const from = options.from ?? first ?? today;
   const to = options.to ?? today;
@@ -106,10 +104,8 @@ export function buildPortfolioValueSeries(trades: readonly LedgerTrade[], option
   const fallback = new Map<string, number>();
   const seenPosition = new Set<string>();
   let applied = 0;
-  let ledger: ReturnType<typeof buildPositionLedger> | undefined;
 
   for (const date of cutoffDates(from < first ? first : from, to < today ? to : today, today, granularity)) {
-    const previous = applied;
     while (applied < sorted.length && sorted[applied].trade_date <= date) {
       const trade = sorted[applied++];
       const key = `${trade.asset_id}::${trade.broker_id}`;
@@ -121,11 +117,11 @@ export function buildPortfolioValueSeries(trades: readonly LedgerTrade[], option
       }
       if (trade.trade_type === "BUY" || trade.trade_type === "TRANSFER_IN") seenPosition.add(key);
     }
-    if (!ledger || applied !== previous) ledger = buildPositionLedger(sorted.slice(0, applied), [], []);
+    const ledger = advanceThrough(date);
     const partial = granularity === "monthly" && date.slice(0, 7) === today.slice(0, 7);
     const cut: EvolutionCut = { date, quality: "market", partial };
     cuts.push(cut);
-    if (options.tradesComplete === false || active.length !== sorted.length || ledger.portfolioIssue ||
+    if (options.tradesComplete === false || hasInvalidDates || ledger.portfolioIssue ||
       ledger.positions.some((position) => position.balance === null)) {
       cut.quality = "unavailable";
       continue;

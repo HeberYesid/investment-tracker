@@ -97,37 +97,40 @@ export function DashboardLoadError() {
 export function DashboardPageClient({
   initialPayload,
   isDemo = false,
+  portfolioId,
   from = "",
   to = "",
 }: {
   initialPayload: DashboardViewPayload;
   isDemo?: boolean;
+  portfolioId?: string;
   from?: string;
   to?: string;
 }) {
-  const filters = useDateFilters(from, to);
-  const { loading, error, payload, reload } = useDashboardData(initialPayload, filters.queryString);
-
-  if (error) {
-    return (
-      <section className="app-panel space-y-3 p-4 sm:p-6" data-testid="dashboard-error">
-        <p role="alert" className="font-semibold text-text-primary">{error}</p>
-        <Button variant="secondary" onClick={() => void reload()}>{labels.retry}</Button>
-      </section>
-    );
-  }
+  const filters = useDateFilters(from, to, initialPayload);
+  const query = new URLSearchParams(filters.queryString);
+  if (!isDemo && portfolioId) query.set("portfolio_id", portfolioId);
+  const { loading, error, payload, reload } = useDashboardData(
+    initialPayload, query.toString(), filters.changed, isDemo,
+  );
 
   return (
     <>
       {isDemo && <DemoBanner />}
       <section className="app-panel min-w-0 space-y-4 p-3.5 sm:p-5 lg:p-6" aria-labelledby="valuation-heading">
         <h2 id="valuation-heading" className="sr-only">{labels.valuationTitle}</h2>
-        {(loading || filters.pending) && (
+        {error && (
+          <div className="space-y-3" data-testid="dashboard-error">
+            <p role="alert" className="font-semibold text-text-primary">{error}</p>
+            <Button variant="secondary" onClick={() => void reload()}>{labels.retry}</Button>
+          </div>
+        )}
+        {loading && (
           <p className="text-sm text-text-secondary" data-testid="dashboard-reloading" role="status">
             {labels.loadingDashboard}
           </p>
         )}
-        <div aria-busy={loading || filters.pending}>
+        <div aria-busy={loading}>
           <DashboardView payload={payload} range={<DateFilterBar from={filters.from} to={filters.to} onApply={filters.setFilters} />} />
         </div>
       </section>

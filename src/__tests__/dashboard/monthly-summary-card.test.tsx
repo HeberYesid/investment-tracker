@@ -12,13 +12,14 @@ const { aggregate, demoAggregate, reload, refresh, initialPhase } = vi.hoisted((
   aggregate: vi.fn(), demoAggregate: vi.fn(), reload: vi.fn(), refresh: vi.fn(), initialPhase: vi.fn<() => "error" | "ready">(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("@/lib/dashboard/aggregate", () => ({ loadDashboardAggregate: aggregate }));
-vi.mock("@/lib/dashboard/demo-loader", () => ({ loadDemoDashboardAggregate: demoAggregate }));
+vi.mock("@/lib/dashboard/aggregate", () => ({ loadDashboardPage: aggregate }));
+vi.mock("@/lib/dashboard/demo-loader", () => ({ loadDemoDashboardPage: demoAggregate }));
 vi.mock("@/features/dashboard/use-date-filters", () => ({
   useDateFilters: () => ({ from: "", to: "", setFilters: vi.fn(), pending: false, queryString: "" }),
 }));
 vi.mock("@/features/dashboard/use-dashboard-data", () => ({
   useDashboardData(initial: DashboardPayload) {
+    expect(Object.keys(initial).sort()).toEqual(["evolution", "summary"]);
     const [phase, setPhase] = useState<"error" | "loading" | "ready">(initialPhase() ?? "ready");
     return {
       loading: phase === "loading",
@@ -55,7 +56,7 @@ describe("tarjeta de resumen mensual", () => {
         portfolioId: "active", role: "OWNER", portfolio: { id: "active", name: "Activo", base_currency: "USD" },
       },
     }, searchParams: Promise.resolve({ from: "2024-10-01", to: "2024-12-31" }) }));
-    expect(aggregate).toHaveBeenCalledWith("active", supabase, "full", expect.objectContaining({
+    expect(aggregate).toHaveBeenCalledWith("active", supabase, expect.objectContaining({
       evolutionFrom: "2024-10-01", evolutionTo: "2024-12-31", includeMonthlySummary: true,
     }));
     const metrics = await screen.findByTestId("summary-cards");
@@ -147,7 +148,7 @@ describe("tarjeta de resumen mensual", () => {
         portfolioId: "active", role: "OWNER", portfolio: { id: "active", name: "Activo", base_currency: "USD" },
       },
     } }));
-    expect(aggregate).toHaveBeenCalledWith("active", supabase, "full", expect.objectContaining({ includeMonthlySummary: true }));
+    expect(aggregate).toHaveBeenCalledWith("active", supabase, expect.objectContaining({ includeMonthlySummary: true }));
     expect(demoAggregate).not.toHaveBeenCalled();
     const card = screen.getByTestId("monthly-summary");
     const original = card.textContent;

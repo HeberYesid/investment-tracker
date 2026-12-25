@@ -1,0 +1,200 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`lecturas de las rutas del panel > conserva 'aggregate?scope=advanced' y solo pide los precios necesarios 1`] = `
+{
+  "snapshot": {
+    "assets": [
+      {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "isEstimated": false,
+        "isStale": false,
+        "observedAt": "2025-02-28T19:00:00Z",
+        "staleness": "fresh",
+        "ticker": "AAPL",
+      },
+    ],
+    "benchmark": null,
+    "isAnyEstimated": false,
+    "isAnyStale": false,
+    "shouldShowStaleBanner": false,
+    "sync": {
+      "failedAssetCount": 0,
+      "lastAttemptAt": null,
+      "lastFailureReason": "NONE",
+      "lastSuccessAt": null,
+      "nextRunEstimate": null,
+    },
+  },
+}
+`;
+
+exports[`lecturas de las rutas del panel > conserva 'distribution?dim=broker' y solo pide los precios necesarios 1`] = `
+{
+  "dim": "broker",
+  "ledgerIssues": [],
+  "ledgerStatus": "complete",
+  "slices": [
+    {
+      "holdingsCount": 1,
+      "key": "40000000-0000-4000-8000-000000000001",
+      "label": "eToro",
+      "percent": 100,
+      "staleness": "fresh",
+      "valueUsd": "15",
+    },
+  ],
+  "totalUsd": "15",
+  "unclassified": false,
+}
+`;
+
+exports[`lecturas de las rutas del panel > conserva 'evolution' y solo pide los precios necesarios 1`] = `
+{
+  "cuts": [
+    {
+      "date": "2025-01-31",
+      "partial": false,
+      "quality": "market",
+    },
+    {
+      "date": "2025-02-28",
+      "partial": true,
+      "quality": "market",
+    },
+  ],
+  "from": "2025-01-10",
+  "granularity": "monthly",
+  "isEstimated": false,
+  "points": [
+    {
+      "date": "2025-01-31",
+      "valueUsd": 12,
+    },
+    {
+      "date": "2025-02-28",
+      "valueUsd": 15,
+    },
+  ],
+  "to": "2025-02-28",
+}
+`;
+
+exports[`lecturas de las rutas del panel > conserva 'returns?groupBy=broker' y solo pide los precios necesarios 1`] = `
+{
+  "groupBy": "broker",
+  "ledgerIssues": [],
+  "ledgerStatus": "complete",
+  "rows": [
+    {
+      "actualUsd": "15",
+      "investedUsd": "10",
+      "key": "40000000-0000-4000-8000-000000000001",
+      "label": "eToro",
+      "ledgerStatus": "complete",
+      "realizedPnlUsd": "0",
+      "returnPct": 50,
+      "totalPnlUsd": "5",
+      "unrealizedPnlUsd": "5",
+    },
+  ],
+}
+`;
+
+exports[`lecturas de las rutas del panel > conserva 'returns?groupBy=stock' y solo pide los precios necesarios 1`] = `
+{
+  "groupBy": "stock",
+  "ledgerIssues": [],
+  "ledgerStatus": "complete",
+  "rows": [
+    {
+      "actualUsd": "15",
+      "investedUsd": "10",
+      "key": "30000000-0000-4000-8000-000000000001",
+      "label": "AAPL",
+      "ledgerStatus": "complete",
+      "realizedPnlUsd": "0",
+      "returnPct": 50,
+      "totalPnlUsd": "5",
+      "unrealizedPnlUsd": "5",
+    },
+  ],
+}
+`;
+
+exports[`lecturas de las rutas del panel > conserva 'returns?groupBy=year' y solo pide los precios necesarios 1`] = `
+{
+  "groupBy": "year",
+  "rows": [
+    {
+      "actualUsd": 15,
+      "adjustedReturnPct": 25,
+      "investedUsd": 12,
+      "key": "2025",
+      "label": "2025",
+      "realizedPnlUsd": 0,
+      "returnPct": 25,
+      "totalPnlUsd": 3,
+      "unrealizedPnlUsd": 0,
+    },
+  ],
+}
+`;
+
+exports[`lecturas de las rutas del panel > conserva 'snapshot' y solo pide los precios necesarios 1`] = `
+{
+  "assets": [
+    {
+      "id": "30000000-0000-4000-8000-000000000001",
+      "isEstimated": false,
+      "isStale": false,
+      "observedAt": "2025-02-28T19:00:00Z",
+      "staleness": "fresh",
+      "ticker": "AAPL",
+    },
+  ],
+  "benchmark": null,
+  "isAnyEstimated": false,
+  "isAnyStale": false,
+  "shouldShowStaleBanner": false,
+  "sync": {
+    "failedAssetCount": 0,
+    "lastAttemptAt": null,
+    "lastFailureReason": "NONE",
+    "lastSuccessAt": null,
+    "nextRunEstimate": null,
+  },
+}
+`;
+
+exports[`lecturas de las rutas del panel > conserva 'summary' y solo pide los precios necesarios 1`] = `
+{
+  "dailyPriceMoves": {
+    "alerts": [],
+    "evaluated": 0,
+    "tracked": 1,
+  },
+  "equityUsd": "15",
+  "hasActiveTrades": true,
+  "holdingsCount": 1,
+  "investedUsd": "10",
+  "isAnyStale": false,
+  "isEstimated": false,
+  "ledgerIssues": [],
+  "ledgerStatus": "complete",
+  "realizedPnlUsd": "0",
+  "returnPct": 50,
+  "shouldShowStaleBanner": false,
+  "staleTickers": [],
+  "sync": {
+    "failedAssetCount": 0,
+    "lastAttemptAt": null,
+    "lastFailureReason": "NONE",
+    "lastSuccessAt": null,
+    "nextRunEstimate": null,
+  },
+  "totalPnlUsd": "5",
+  "twr": null,
+  "unrealizedPnlUsd": "5",
+  "valuationDate": "2025-02-28",
+}
+`;

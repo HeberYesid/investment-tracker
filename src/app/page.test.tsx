@@ -30,8 +30,6 @@ import { DashboardPageClient } from "@/features/dashboard/dashboard-page-client"
 const emptyPayload = {
   summary: null,
   evolution: null,
-  returns: null,
-  snapshot: null,
 };
 
 const readySummary = { ledgerStatus: "complete" as const, ledgerIssues: [],

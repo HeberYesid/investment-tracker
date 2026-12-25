@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { NextRequest } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadDashboardPage } from "@/lib/dashboard/aggregate";
 
 type MockBuilder = Record<string, Mock>;
 
@@ -10,7 +12,7 @@ function createBuilder(): MockBuilder {
   const builder: MockBuilder = {};
   const chainMethods = [
     "select", "insert", "update", "eq", "is",
-    "order", "range", "single", "maybeSingle", "limit", "gt", "gte", "lte", "in", "or", "not",
+    "order", "range", "single", "maybeSingle", "limit", "gt", "gte", "lt", "lte", "in", "or", "not",
   ];
   for (const method of chainMethods) {
     builder[method] = vi.fn().mockReturnValue(builder);
@@ -101,6 +103,84 @@ function pushNoBenchmarkAsset() {
   queuedResults.push({ data: null, error: null });
 }
 
+describe("lecturas de las rutas del panel", () => {
+  it("carga el panel y los cierres con una lectura de operaciones y sin benchmark", async ({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-02-28T20:00:00Z"));
+    onTestFinished(() => { vi.useRealTimers(); });
+    const supabase = mockSupabase as unknown as SupabaseClient;
+    pushTrades([{ asset_id: assetId, broker_id: brokerId, trade_type: "BUY", quantity: 1, price_usd: 10,
+      commission_usd: 0, total_invested_usd: 10, deleted_at: null, assets: { ticker: "AAPL", currency: "USD" },
+      brokers: { code: "ETORO", name: "eToro" } }]);
+    pushPrices();
+    pushHistoricalPrices([{ asset_id: assetId, price_usd: "12", observed_at: "2025-01-31T20:00:00Z" }]);
+    const page = await loadDashboardPage("p1", supabase, {
+      evolutionFrom: "2025-01-01", evolutionTo: "2025-01-31", includeMonthlySummary: true,
+    });
+    expect(page.monthlySummary.kind).toBe("summary");
+    expect(page.summary).toMatchObject({ equityUsd: "10", isEstimated: true, shouldShowStaleBanner: true });
+    expect(page.evolution.points).toEqual([{ date: "2025-01-31", valueUsd: 12 }]);
+    expect(mockSupabase.rpc.mock.calls.map(([name]) => name)).toEqual([
+      "read_dashboard_trades", "read_dashboard_latest_prices", "read_dashboard_price_history",
+    ]);
+    expect(mockSupabase.rpc).toHaveBeenCalledWith("read_dashboard_trades", { p_portfolio_id: "p1" });
+    expect(mockSupabase.from).not.toHaveBeenCalledWith("assets");
+  });
+
+  it("interrumpe la carga del panel si se deniega la lectura de operaciones", async () => {
+    mockSupabase.rpc.mockResolvedValueOnce({ data: null, error: { message: "denegado" } });
+    await expect(loadDashboardPage("p1", mockSupabase as unknown as SupabaseClient)).rejects.toThrow("denegado");
+    expect(mockSupabase.rpc).toHaveBeenCalledTimes(1);
+    expect(mockSupabase.from).not.toHaveBeenCalled();
+  });
+
+  const routes = [
+    { path: "summary", get: summaryGET },
+    { path: "distribution?dim=broker", get: distributionGET },
+    { path: "snapshot", get: snapshotGET, benchmark: true },
+    { path: "aggregate?scope=advanced", get: aggregateGET, benchmark: true },
+    { path: "returns?groupBy=stock", get: returnsGET },
+    { path: "returns?groupBy=broker", get: returnsGET },
+    { path: "returns?groupBy=year", get: returnsGET, history: true },
+    { path: "evolution", get: evolutionGET, history: true },
+  ];
+
+  it.each(routes)("conserva $path y solo pide los precios necesarios", async ({ path, get, benchmark, history }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-02-28T20:00:00Z"));
+    try {
+      pushTrades([{ asset_id: assetId, broker_id: brokerId, trade_type: "BUY", quantity: 1, price_usd: 10,
+        commission_usd: 0, total_invested_usd: 10, deleted_at: null,
+        assets: { ticker: "AAPL", currency: "USD" }, brokers: { code: "ETORO", name: "eToro" } }]);
+      pushPrices([{ asset_id: assetId, price_usd: "15", observed_at: "2025-02-28T19:00:00Z", delayed_until: null }]);
+      if (history) pushHistoricalPrices([{ asset_id: assetId, price_usd: "12", observed_at: "2025-01-31T20:00:00Z" }]);
+      if (benchmark) pushNoBenchmarkAsset();
+      const response = await get(new NextRequest(`http://localhost/api/v1/dashboard/${path}`));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchSnapshot();
+      if (path === "summary") {
+        expect(response.headers.get("Deprecation")).toBe("true");
+        expect(response.headers.get("Link")).toBe('</api/v1/dashboard/aggregate>; rel="alternate"');
+      }
+      if (path.startsWith("aggregate")) expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(mockSupabase.rpc.mock.calls.map(([name]) => name)).toEqual([
+        "read_dashboard_trades", "read_dashboard_latest_prices", ...(history ? ["read_dashboard_price_history"] : []),
+      ]);
+      expect(mockSupabase.from.mock.calls.some(([table]) => table === "assets")).toBe(!!benchmark);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(routes)("rechaza $path sin sesión antes de consultar datos", async ({ path, get }) => {
+    mockSupabase.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: null });
+    const response = await get(new NextRequest(`http://localhost/api/v1/dashboard/${path}`));
+    expect(response.status).toBe(401);
+    expect(mockSupabase.rpc).not.toHaveBeenCalled();
+    expect(mockSupabase.from).not.toHaveBeenCalled();
+  });
+});
+
 it("conserva las claves del agregado público y no activa el resumen por URL", async () => {
   pushTrades([{
     asset_id: assetId, broker_id: brokerId, trade_type: "BUY", quantity: 1, price_usd: 10, commission_usd: 0,
@@ -141,9 +221,6 @@ describe("GET /api/v1/dashboard/summary", () => {
       },
     ]);
     pushPrices([]);
-    pushHistoricalPrices([]);
-    pushNoBenchmarkAsset();
-
     const request = new NextRequest("http://localhost/api/v1/dashboard/summary");
     const response = await summaryGET(request);
     const body = await response.json();
@@ -191,9 +268,6 @@ describe("GET /api/v1/dashboard/summary", () => {
         delayed_until: null,
       },
     ]);
-    pushHistoricalPrices([]);
-    pushNoBenchmarkAsset();
-
     const request = new NextRequest("http://localhost/api/v1/dashboard/summary");
     const response = await summaryGET(request).finally(() => {
       const externalCalls = network.mock.calls.length;
@@ -230,7 +304,6 @@ describe("GET /api/v1/dashboard/distribution", () => {
           sector: ["Technology", "Information Technology", "Aeroespacial", null][i] },
       })));
       pushPrices([{ asset_id: assetId, price_usd: "75", observed_at: "2025-01-16T18:00:00Z", source: "YAHOO", delayed_until: null }]);
-      pushHistoricalPrices();
     };
     const endpoint = "http://localhost/api/v1/dashboard/distribution?dim=";
     queue();
@@ -265,8 +338,6 @@ describe("GET /api/v1/dashboard/distribution", () => {
       },
     ]);
     pushPrices([]);
-    pushHistoricalPrices();
-
     const request = new NextRequest("http://localhost/api/v1/dashboard/distribution?dim=broker");
     const response = await distributionGET(request);
     const body = await response.json();
@@ -287,7 +358,6 @@ describe("GET /api/v1/dashboard/distribution", () => {
       { asset_id: assetId, price_usd: "19.25", observed_at: "2025-01-16T18:00:00Z", source: "YAHOO", delayed_until: null },
       { asset_id: other, price_usd: "17.5", observed_at: "2025-01-15T18:00:00Z", source: "STOOQ", delayed_until: null },
     ]);
-    pushHistoricalPrices();
     const response = await distributionGET(new NextRequest("http://localhost/api/v1/dashboard/distribution?dim=broker"));
     expect(response.status).toBe(200);
     expect(DistributionResponse.parse(await response.json())).toMatchObject({ totalUsd: "36.75", ledgerStatus: "complete",
@@ -300,11 +370,10 @@ it("las rutas actuales declaran indisponible el legado y las históricas conserv
     assets: { ticker: "AAPL", name: "Apple" }, brokers: { code: "ETORO", name: "eToro" } };
   const buy = { ...common, trade_type: "BUY", quantity: 1, price_usd: 100, total_invested_usd: 100, trade_date: "2025-01-10" };
   const legacy = { ...common, trade_type: "FEE", quantity: 1, price_usd: 0, commission_usd: 2, total_invested_usd: 2, trade_date: "2025-01-11" };
-  const queue = () => { pushTrades([buy, legacy]); pushPrices(); pushHistoricalPrices(); };
+  const queue = () => { pushTrades([buy, legacy]); pushPrices(); };
   const fields = { ledgerStatus: "unavailable", ledgerIssues: [{ code: "INVALID_TRADE", tradeDate: "2025-01-11" }] };
   const request = (path: string) => new NextRequest(`http://localhost/api/v1/dashboard/${path}`);
   queue();
-  pushNoBenchmarkAsset();
   const summary = await summaryGET(request("summary"));
   expect(summary.status).toBe(200);
   expect(SummaryResponse.parse(await summary.json())).toMatchObject({ ...fields, equityUsd: null, twr: null });
@@ -317,6 +386,7 @@ it("las rutas actuales declaran indisponible el legado y las históricas conserv
   expect(current.status).toBe(200);
   expect(ReturnsResponse.parse(await current.json())).toMatchObject({ ...fields, rows: [{ key: assetId, actualUsd: null }] });
   queue();
+  pushHistoricalPrices();
   const annual = await returnsGET(request("returns?groupBy=year"));
   expect(annual.status).toBe(200);
   const annualBody = await annual.json();
@@ -387,8 +457,6 @@ describe("GET /api/v1/dashboard/returns", () => {
       },
     ]);
     pushPrices([]);
-    pushHistoricalPrices();
-
     const request = new NextRequest("http://localhost/api/v1/dashboard/returns?groupBy=stock");
     const response = await returnsGET(request);
     const body = await response.json();
@@ -399,4 +467,13 @@ describe("GET /api/v1/dashboard/returns", () => {
       expect(body.rows[i - 1].totalPnlUsd).toBeGreaterThanOrEqual(body.rows[i].totalPnlUsd);
     }
   });
+});
+
+it.each([
+  ["evolution", evolutionGET],
+  ["aggregate", aggregateGET],
+] as const)("rechaza %s si otra pestaña cambió el portafolio antes de la lectura", async (path, get) => {
+  const request = new NextRequest("http://localhost/api/v1/dashboard/" + path + "?portfolio_id=20000000-0000-4000-8000-000000000002");
+  expect((await get(request)).status).toBe(400);
+  expect(mockSupabase.rpc).not.toHaveBeenCalled();
 });

@@ -168,7 +168,7 @@ async function applyMigrations(db: PGlite, beforeProvenance?: () => Promise<unkn
   await db.exec(readFileSync(path.join(migrationsDir, "0017_verified_price_history.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0018_monthly_cop_prices.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0019_authorize_price_history_dispatch.sql"), "utf8"));
-  for (const migration of ["0020_atomic_csv_imports.sql", "0021_complete_dashboard_reads.sql", "0022_price_history_provenance.sql", "0023_daily_price_alerts.sql"]) {
+  for (const migration of ["0020_atomic_csv_imports.sql", "0021_complete_dashboard_reads.sql", "0022_price_history_provenance.sql", "0023_daily_price_alerts.sql", "0024_monthly_cop_closes.sql"]) {
     if (migration.startsWith("0022")) await beforeProvenance?.();
     await db.exec(readFileSync(path.join(migrationsDir, migration), "utf8"));
   }

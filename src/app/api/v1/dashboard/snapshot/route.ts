@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 // consolidated payload. Kept for backwards compatibility.
 import { serverError } from "@/lib/api/errors";
 import { requireApiUserWithPortfolio } from "@/lib/api/auth";
-import { loadDashboardData } from "@/lib/dashboard/loader";
+import { loadCurrentDashboardData } from "@/lib/dashboard/loader";
 import { loadSnapshot } from "@/lib/dashboard/snapshot";
 
 export async function GET(_request: NextRequest) {
@@ -13,7 +13,7 @@ export async function GET(_request: NextRequest) {
   const { supabase, portfolio } = auth;
 
   try {
-    const data = await loadDashboardData(portfolio.portfolioId, supabase);
+    const data = await loadCurrentDashboardData(portfolio.portfolioId, supabase);
     const snapshot = await loadSnapshot(data, supabase);
     return NextResponse.json(snapshot);
   } catch {
