@@ -175,18 +175,21 @@ async function applyMigrations(db: PGlite, beforeProvenance?: () => Promise<unkn
 }
 
 const itWithDb = it
-  .extend("isolatedDb", async ({}, { onCleanup }) => {
+  .extend("template", { scope: "file" }, async ({}, { onCleanup }) => {
     const db = new PGlite();
     onCleanup(() => db.close());
     await applyMigrations(db);
-    return db;
-  })
-  .extend("readOnlyDb", { scope: "file" }, async ({}, { onCleanup }) => {
-    const db = new PGlite();
-    onCleanup(() => db.close());
-    await applyMigrations(db);
+    // Capture the writable schema once, before restricting the shared session.
+    const data = await db.dumpDataDir("none");
     await db.exec("set default_transaction_read_only = on;");
-    return { query: db.query.bind(db) };
+    return { data, readOnly: { query: db.query.bind(db) } };
+  })
+  .extend("readOnlyDb", { scope: "file" }, async ({ template }) => template.readOnly)
+  .extend("isolatedDb", async ({ template }, { onCleanup }) => {
+    const db = new PGlite({ loadDataDir: template.data });
+    onCleanup(() => db.close());
+    await db.waitReady;
+    return db;
   });
 
 async function fileExists(filePath: string) {
@@ -198,6 +201,30 @@ async function fileExists(filePath: string) {
     return false;
   }
 }
+
+itWithDb("la base compartida rechaza escrituras", { timeout: 30_000 }, async ({ readOnlyDb: db }) => {
+  await expect(
+    db.query("delete from public.market_sync_runs where false;"),
+  ).rejects.toMatchObject({ code: "25006" });
+});
+
+// Both runs must start clean even when the previous session ended as anon.
+itWithDb.for([1, 2])("isolates rows, sequences, grants and session state (%i)", async (_, { isolatedDb: db }) => {
+  const { rows } = await db.query(`
+    select current_user = session_user as original_role,
+           current_setting('test.marker', true) as marker,
+           has_table_privilege('anon', 'net.http_request_queue', 'select') as granted,
+           exists (select from net.http_request_queue) as populated
+  `);
+  expect(rows).toEqual([{ original_role: true, marker: null, granted: false, populated: false }]);
+  const inserted = await db.query("insert into net.http_request_queue default values returning id::int");
+  expect(inserted.rows).toEqual([{ id: 1 }]);
+  await db.exec(`
+    grant select on net.http_request_queue to anon;
+    set test.marker = 'changed';
+    set role anon;
+  `);
+});
 
 itWithDb("devuelve el precio y cierre en COP de la misma observación disponible", async ({ isolatedDb: db }) => {
   const asset = "00000000-0000-4000-8000-000000000023";
@@ -242,12 +269,6 @@ itWithDb("solo permite al servicio guardar cierres COP verificables y deduplica 
 
 describe("foundation migration", () => {
   const foundationSql = readFileSync(foundationPath, "utf8").toLowerCase();
-
-  itWithDb("la base compartida rechaza escrituras", { timeout: 30_000 }, async ({ readOnlyDb: db }) => {
-    await expect(
-      db.query("delete from public.market_sync_runs where false;"),
-    ).rejects.toMatchObject({ code: "25006" });
-  });
 
   itWithDb("bd_admite_fee_cero_sin_reescribir_legado", { timeout: 30_000 }, async ({ isolatedDb: db }) => {
     await db.exec(`
