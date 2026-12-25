@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 
@@ -13,6 +14,9 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Limit concurrent PGlite startup while leaving a CPU free on smaller hosts.
+    pool: "threads",
+    maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
     exclude: ["tests/e2e/**", "node_modules/**", ".opencode/**"],
     projects: [
       {
