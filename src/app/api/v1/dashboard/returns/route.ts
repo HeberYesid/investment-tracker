@@ -6,7 +6,7 @@ import { projectEvolution } from "@/lib/dashboard/history";
 import { buildDashboardValuation } from "@/lib/dashboard/current";
 import { badRequest, serverError, validationError } from "@/lib/api/errors";
 import { requireApiUserWithPortfolio } from "@/lib/api/auth";
-import { loadDashboardData } from "@/lib/dashboard/loader";
+import { loadCurrentDashboardData, loadDashboardData } from "@/lib/dashboard/loader";
 import { ReturnsQuery } from "@/lib/validations/dashboard";
 
 export async function GET(request: NextRequest) {
@@ -25,15 +25,15 @@ export async function GET(request: NextRequest) {
     ) {
       return badRequest("portfolio_id no coincide con tu portafolio.");
     }
-    const data = await loadDashboardData(portfolio.portfolioId, supabase);
-
     const { groupBy } = parsed.data;
     if (groupBy === "year") {
+      const data = await loadDashboardData(portfolio.portfolioId, supabase);
       const now = new Date();
       const series = projectEvolution(data, { today: now });
       return NextResponse.json({ groupBy, rows: projectHistoricalPerformance(series, data.ledgerTrades, [], now).annualRows });
     }
 
+    const data = await loadCurrentDashboardData(portfolio.portfolioId, supabase);
     return NextResponse.json(aggregateCurrentReturns(buildDashboardValuation(data), groupBy));
   } catch {
     return serverError();

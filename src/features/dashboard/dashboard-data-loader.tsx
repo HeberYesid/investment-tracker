@@ -1,5 +1,5 @@
-import { loadDashboardAggregate } from "@/lib/dashboard/aggregate";
-import { loadDemoDashboardAggregate } from "@/lib/dashboard/demo-loader";
+import { loadDashboardPage } from "@/lib/dashboard/aggregate";
+import { loadDemoDashboardPage } from "@/lib/dashboard/demo-loader";
 import { logger } from "@/lib/logger";
 import type { PortfolioContext } from "@/lib/supabase/auth";
 import { EvolutionQuery } from "@/lib/validations/dashboard";
@@ -17,8 +17,8 @@ export async function DashboardDataLoader({ context, searchParams }: {
   const range = { evolutionFrom: start.data, evolutionTo: end.data };
   const isDemo = context.kind === "anonymous";
   const request = isDemo
-    ? loadDemoDashboardAggregate(range).then((aggregate) => ({ ...aggregate, monthlySummary: undefined }))
-    : loadDashboardAggregate(context.portfolio.portfolioId, context.supabase, "full", {
+    ? loadDemoDashboardPage(range).then((aggregate) => ({ ...aggregate, monthlySummary: undefined }))
+    : loadDashboardPage(context.portfolio.portfolioId, context.supabase, {
         ...range, includeMonthlySummary: true,
       });
   const aggregate = await request.catch((error: unknown) => {
@@ -29,14 +29,14 @@ export async function DashboardDataLoader({ context, searchParams }: {
   return (
     <>
       <DashboardPageClient
+        key={isDemo ? "demo" : context.user.id + ":" + context.portfolio.portfolioId}
         isDemo={isDemo}
+        portfolioId={isDemo ? undefined : context.portfolio.portfolioId}
         from={range.evolutionFrom}
         to={range.evolutionTo}
         initialPayload={{
           summary: aggregate.summary ?? null,
           evolution: aggregate.evolution ?? null,
-          returns: aggregate.returns ?? null,
-          snapshot: aggregate.snapshot ?? null,
         }}
       />
       {aggregate.monthlySummary && <MonthlySummaryCard result={aggregate.monthlySummary} />}

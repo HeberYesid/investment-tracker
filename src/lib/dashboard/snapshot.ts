@@ -77,7 +77,7 @@ export function computeAssetStaleness(
 }
 
 export function buildSnapshotAssets(
-  dashboardData: DashboardData,
+  dashboardData: Pick<DashboardData, "assets" | "latestMarketPrices">,
   staleness: Map<string, AssetStalenessValue>,
 ): SnapshotAsset[] {
   const observedAtByAsset = new Map<string, string>();
@@ -234,11 +234,12 @@ export async function loadBenchmarkSeries(
   return buildBenchmarkSeries(rows, now, STALE_HISTORY_MS);
 }
 
-export async function loadSnapshot(
-  dashboardData: DashboardData,
-  supabase: SupabaseClient,
+type SnapshotInput = Omit<DashboardData, "historicalPrices">;
+
+export async function loadDashboardFreshness(
+  dashboardData: SnapshotInput,
   now: Date = new Date(),
-): Promise<SnapshotResult> {
+): Promise<Omit<SnapshotResult, "benchmark">> {
   const holdings = aggregateHoldings(
     dashboardData.trades,
     dashboardData.assets,
@@ -259,12 +260,21 @@ export async function loadSnapshot(
   const assets = buildSnapshotAssets({ ...dashboardData, assets: dashboardData.assets.filter(({ id }) => staleness.has(id)) }, staleness);
   const isAnyEstimated = assets.some((a) => a.isEstimated);
   const isAnyStale = assets.some((a) => a.isStale);
-  const [benchmark, sync] = await Promise.all([
-    loadBenchmarkSeries(supabase, now),
-    loadSyncHealth(activeAssetIds, now.getTime()).catch(() => undefined),
-  ]);
+  const sync = await loadSyncHealth(activeAssetIds, now.getTime()).catch(() => undefined);
   const affectedByFailure = sync?.lastFailureReason === "TOTAL_FAILURE" && !!sync.lastSuccessAt &&
     assets.some(({ observedAt }) => observedAt && Date.parse(observedAt) < Date.parse(sync.lastSuccessAt!));
-  return { assets, isAnyEstimated, isAnyStale, benchmark, ...(sync ? { sync } : {}),
+  return { assets, isAnyEstimated, isAnyStale, ...(sync ? { sync } : {}),
     shouldShowStaleBanner: isAnyStale || isAnyEstimated || affectedByFailure };
+}
+
+export async function loadSnapshot(
+  dashboardData: SnapshotInput,
+  supabase: SupabaseClient,
+  now: Date = new Date(),
+): Promise<SnapshotResult> {
+  const [benchmark, freshness] = await Promise.all([
+    loadBenchmarkSeries(supabase, now),
+    loadDashboardFreshness(dashboardData, now),
+  ]);
+  return { ...freshness, benchmark };
 }

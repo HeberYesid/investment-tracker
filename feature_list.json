@@ -324,6 +324,20 @@
         "Las posiciones cerradas quedan fuera y la interfaz indica cuántos activos esperan datos comparables"
       ],
       "status": "done"
+    },
+    {
+      "id": 28,
+      "name": "optimize-portfolio-runtime",
+      "title": "Rendimiento del panel y la evolución del portafolio",
+      "description": "Reducir consultas, cálculos repetidos y datos de hidratación sin alterar resultados financieros ni contratos públicos.",
+      "acceptance": [
+        "El panel calcula una evolución y los filtros actualizan solo la serie y la URL",
+        "Las lecturas actuales omiten el historial de activos y mantienen permisos y contratos",
+        "Cada serie de 360 compras aplica como máximo 360 movimientos con resultados equivalentes por corte",
+        "La agrupación de cierres COP queda condicionada a equivalencia y planes con datos ficticios"
+      ],
+      "sdd": true,
+      "status": "done"
     }
   ]
 }

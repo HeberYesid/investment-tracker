@@ -47,88 +47,130 @@ function proportional(cost: bigint, removed: bigint, quantity: bigint) {
   return (cost * removed + quantity / 2n) / quantity;
 }
 
-export function buildPositionLedger(trades: readonly LedgerTrade[], assets: readonly LedgerAsset[], brokers: readonly BrokerMeta[]) {
+function applyPositionDay(position: LedgerPosition, rows: readonly LedgerTrade[], date: string): LedgerPosition {
+  if (!position.balance) return position;
+  let { quantity, cost, realized } = position.balance;
+  let added = 0n, removed = 0n, sold = 0n, costAdded = 0n, proceeds = 0n, separateFees = 0n;
+  for (const row of rows) {
+    const q = parseLedgerDecimal(row.quantity);
+    const price = parseLedgerDecimal(row.price_usd);
+    const commission = parseLedgerDecimal(row.commission_usd);
+    if (!uuid.test(row.id) || !tradeTypes.has(row.trade_type) ||
+      q === null || price === null || commission === null || (row.trade_type === "FEE" ? q !== 0n : q === 0n)) {
+      return { ...position, balance: null, issue: { code: "INVALID_TRADE", tradeDate: date } };
+    }
+    const gross = q * price * QUANTITY_SCALE;
+    const fee = commission * (MONEY_SCALE / QUANTITY_SCALE);
+    switch (row.trade_type) {
+      case "BUY": added += q; costAdded += gross + fee; break;
+      case "TRANSFER_IN": added += q; costAdded += gross; break;
+      case "SELL": sold += q; removed += q; proceeds += gross - fee; break;
+      case "TRANSFER_OUT": removed += q; break;
+      case "DIVIDEND": realized += gross; break;
+      case "FEE": separateFees += fee; break;
+    }
+  }
+  if (removed > quantity + added) {
+    return { ...position, balance: null, issue: { code: "INSUFFICIENT_QUANTITY", tradeDate: date } };
+  }
+  if ((added > 0n && removed > 0n) || (separateFees > 0n && (removed > 0n || (added > 0n && quantity === 0n)))) {
+    return { ...position, balance: null, issue: { code: "AMBIGUOUS_DAY_ORDER", tradeDate: date } };
+  }
+  if (quantity > 0n) costAdded += separateFees;
+  else realized -= separateFees;
+  const removedCost = proportional(cost, removed, quantity);
+  const soldCost = sold === removed ? removedCost : proportional(cost, sold, quantity);
+  quantity += added - removed;
+  cost += costAdded - removedCost;
+  realized += proceeds - soldCost;
+  return { ...position, balance: { quantity, cost, realized } };
+}
+
+export function createPositionLedgerCursor(
+  trades: readonly LedgerTrade[], assets: readonly LedgerAsset[] = [], brokers: readonly BrokerMeta[] = [],
+) {
   const assetById = new Map(assets.map((asset) => [asset.id, asset]));
   const brokerById = new Map(brokers.map((broker) => [broker.id, broker]));
-  const groups = new Map<string, LedgerTrade[]>();
-  const seen = new Set<string>();
-  const duplicateIds = new Set<string>();
-  let portfolioIssue: LedgerIssue | undefined;
-  let hasActiveTrades = false;
+  const datedTrades: LedgerTrade[] = [];
+  const undated: LedgerTrade[] = [];
   for (const trade of trades) {
     if (trade.deleted_at !== null) continue;
-    hasActiveTrades = true;
-    if (!uuid.test(trade.asset_id) || !uuid.test(trade.broker_id)) {
-      portfolioIssue = { code: "INVALID_TRADE", tradeDate: null };
-      continue;
-    }
-    const key = `${trade.asset_id.toLowerCase()}::${trade.broker_id.toLowerCase()}`;
-    if (uuid.test(trade.id)) {
-      const id = trade.id.toLowerCase();
-      if (seen.has(id)) duplicateIds.add(id);
-      seen.add(id);
-    }
-    const group = groups.get(key);
-    if (group) group.push(trade);
-    else groups.set(key, [trade]);
+    if (isCivilDate(trade.trade_date)) datedTrades.push(trade);
+    else undated.push(trade);
+  }
+  datedTrades.sort((a, b) => compare(a.trade_date, b.trade_date) || String(a.id).localeCompare(String(b.id)));
+
+  const byKey = new Map<string, LedgerPosition>();
+  const firstById = new Map<string, { key: string; date: string | null }>();
+  let portfolioIssue: LedgerIssue | undefined;
+
+  function invalidate(key: string, date: string | null) {
+    const position = byKey.get(key)!;
+    if (position.issue && (position.issue.tradeDate ?? "") < (date ?? "")) return;
+    byKey.set(key, { ...position, balance: null, issue: { code: "INVALID_TRADE", tradeDate: date } });
   }
 
-  const positions: LedgerPosition[] = [];
-  for (const key of [...groups.keys()].sort(compare)) {
-    const group = groups.get(key)!;
-    const [assetId, brokerId] = key.split("::");
-    const position = { assetId, brokerId, asset: assetById.get(assetId), broker: brokerById.get(brokerId) };
-    if (group.some((row) => !isCivilDate(row.trade_date))) {
-      positions.push({ ...position, balance: null, issue: { code: "INVALID_TRADE", tradeDate: null } });
-      continue;
-    }
-    group.sort((a, b) => compare(a.trade_date, b.trade_date) || compare(String(a.id).toLowerCase(), String(b.id).toLowerCase()));
-    let quantity = 0n;
-    let cost = 0n;
-    let realized = 0n;
-    let issue: LedgerIssue | undefined;
-    for (let index = 0; index < group.length;) {
-      const date = group[index].trade_date;
-      let added = 0n, removed = 0n, sold = 0n, costAdded = 0n, proceeds = 0n, separateFees = 0n;
-      do {
-        const row = group[index++];
-        const q = parseLedgerDecimal(row.quantity);
-        const price = parseLedgerDecimal(row.price_usd);
-        const commission = parseLedgerDecimal(row.commission_usd);
-        if (!uuid.test(row.id) || duplicateIds.has(row.id.toLowerCase()) || !tradeTypes.has(row.trade_type) ||
-          q === null || price === null || commission === null || (row.trade_type === "FEE" ? q !== 0n : q === 0n)) {
-          issue = { code: "INVALID_TRADE", tradeDate: date };
-          break;
-        }
-        const gross = q * price * QUANTITY_SCALE;
-        const fee = commission * (MONEY_SCALE / QUANTITY_SCALE);
-        switch (row.trade_type) {
-          case "BUY": added += q; costAdded += gross + fee; break;
-          case "TRANSFER_IN": added += q; costAdded += gross; break;
-          case "SELL": sold += q; removed += q; proceeds += gross - fee; break;
-          case "TRANSFER_OUT": removed += q; break;
-          case "DIVIDEND": realized += gross; break;
-          case "FEE": separateFees += fee; break;
-        }
-      } while (index < group.length && group[index].trade_date === date);
-      if (issue) break;
-      if (removed > quantity + added) {
-        issue = { code: "INSUFFICIENT_QUANTITY", tradeDate: date };
-        break;
+  function applyDay(rows: readonly LedgerTrade[], date: string | null) {
+    const groups = new Map<string, LedgerTrade[]>();
+    for (const row of rows) {
+      if (!uuid.test(row.asset_id) || !uuid.test(row.broker_id)) {
+        portfolioIssue = { code: "INVALID_TRADE", tradeDate: null };
+        continue;
       }
-      if ((added > 0n && removed > 0n) || (separateFees > 0n && (removed > 0n || (added > 0n && quantity === 0n)))) {
-        issue = { code: "AMBIGUOUS_DAY_ORDER", tradeDate: date };
-        break;
+      const assetId = row.asset_id.toLowerCase();
+      const brokerId = row.broker_id.toLowerCase();
+      const key = `${assetId}::${brokerId}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          assetId, brokerId, asset: assetById.get(assetId), broker: brokerById.get(brokerId),
+          balance: { quantity: 0n, cost: 0n, realized: 0n },
+        });
       }
-      if (quantity > 0n) costAdded += separateFees;
-      else realized -= separateFees;
-      const removedCost = proportional(cost, removed, quantity);
-      const soldCost = sold === removed ? removedCost : proportional(cost, sold, quantity);
-      quantity += added - removed;
-      cost += costAdded - removedCost;
-      realized += proceeds - soldCost;
+      if (date === null) invalidate(key, null);
+      if (uuid.test(row.id)) {
+        const id = row.id.toLowerCase();
+        const first = firstById.get(id);
+        // Un duplicado posterior invalida ambas posiciones desde este corte, sin alterar los ya emitidos.
+        if (first) {
+          invalidate(first.key, first.date);
+          invalidate(key, date);
+        } else firstById.set(id, { key, date });
+      }
+      const group = groups.get(key);
+      if (group) group.push(row);
+      else groups.set(key, [row]);
     }
-    positions.push(issue ? { ...position, balance: null, issue } : { ...position, balance: { quantity, cost, realized } });
+    if (date === null) return;
+    for (const [key, group] of groups) {
+      byKey.set(key, applyPositionDay(byKey.get(key)!, group, date));
+    }
   }
-  return { positions, portfolioIssue, hasActiveTrades };
+
+  if (undated.length) applyDay(undated, null);
+  let index = 0;
+  let keys: string[] = [];
+  let positions: LedgerPosition[] = [];
+  let lastCut = "";
+  function advanceThrough(date: string) {
+    if (date < lastCut) throw new RangeError("Los cortes deben avanzar en orden cronológico");
+    lastCut = date;
+    const previous = index;
+    while (index < datedTrades.length && datedTrades[index].trade_date <= date) {
+      const start = index;
+      const day = datedTrades[index].trade_date;
+      do { index++; } while (index < datedTrades.length && datedTrades[index].trade_date === day);
+      applyDay(datedTrades.slice(start, index), day);
+    }
+    if (index !== previous || keys.length !== byKey.size) {
+      if (keys.length !== byKey.size) keys = [...byKey.keys()].sort(compare);
+      positions = keys.map((key) => byKey.get(key)!);
+    }
+    return { positions, portfolioIssue, hasActiveTrades: index > 0 || undated.length > 0 };
+  }
+
+  return { datedTrades: datedTrades as readonly LedgerTrade[], hasInvalidDates: undated.length > 0, advanceThrough };
+}
+
+export function buildPositionLedger(trades: readonly LedgerTrade[], assets: readonly LedgerAsset[], brokers: readonly BrokerMeta[]) {
+  return createPositionLedgerCursor(trades, assets, brokers).advanceThrough("9999-12-31");
 }

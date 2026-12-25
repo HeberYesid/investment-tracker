@@ -1,27 +1,19 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 import { SummaryCards } from "@/components/charts/summary-cards";
 import { Button } from "@/components/ui/button";
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
-import type {
-  EvolutionResponse,
-  ReturnsResponse,
-  SnapshotResponse,
-  SummaryResponse,
-} from "@/lib/validations/dashboard";
+import type { DashboardPayload } from "./use-dashboard-data";
 
 import { DailyPriceAlerts } from "./daily-price-alerts";
 import { EvolutionChartLazy } from "./evolution-chart-lazy";
 
-export type DashboardViewPayload = {
-  summary: SummaryResponse | null;
-  evolution: EvolutionResponse | null;
-  returns: ReturnsResponse | null;
-  snapshot: SnapshotResponse | null;
-};
+export type DashboardViewPayload = DashboardPayload;
 
 const labels = getDashboardLabels();
+const MemoSummaryCards = memo(SummaryCards);
+const MemoDailyPriceAlerts = memo(DailyPriceAlerts);
 
 export function DashboardView({ payload, range }: { payload: DashboardViewPayload; range?: ReactNode }) {
   const isEmpty =
@@ -54,7 +46,7 @@ export function DashboardView({ payload, range }: { payload: DashboardViewPayloa
 
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.05fr)]" data-testid="dashboard-ready">
-      {payload.summary && <SummaryCards summary={payload.summary} />}
+      {payload.summary && <MemoSummaryCards summary={payload.summary} />}
       {payload.evolution && (
         <EvolutionChartLazy
           data={payload.evolution}
@@ -63,7 +55,7 @@ export function DashboardView({ payload, range }: { payload: DashboardViewPayloa
         />
       )}
       {!payload.evolution && range}
-      {payload.summary?.dailyPriceMoves && <DailyPriceAlerts moves={payload.summary.dailyPriceMoves} />}
+      {payload.summary?.dailyPriceMoves && <MemoDailyPriceAlerts moves={payload.summary.dailyPriceMoves} />}
     </div>
   );
 }
