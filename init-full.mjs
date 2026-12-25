@@ -16,12 +16,15 @@ const TAIL_LINES = 40; // líneas finales de salida a mostrar cuando un comando 
 function run(cmd, args) {
   const res = cmd === "pnpm" ? runPnpm(args[0]) : spawnSync(cmd, args, { cwd: ROOT, encoding: "utf-8" });
   const output = (res.error?.message ?? `${res.stdout ?? ""}${res.stderr ?? ""}`).trim().split("\n");
-  return { ok: res.status === 0, tail: output.slice(-TAIL_LINES) };
+  const earlierFailures = output.slice(0, -TAIL_LINES).filter(line =>
+    /\bFAIL\b|^Error:|Test Files\s+\d+ failed/.test(line)
+  );
+  return { ok: res.status === 0, tail: [...earlierFailures, ...output.slice(-TAIL_LINES)] };
 }
 
 function reportCommand(name, cmd, args) {
   const { ok, tail } = run(cmd, args);
-  const issues = ok ? [] : [{ level: "fail", msg: `${cmd} ${args.join(" ")} falló. Últimas líneas:` }];
+  const issues = ok ? [] : [{ level: "fail", msg: `${cmd} ${args.join(" ")} falló. Errores y últimas líneas:` }];
   const passed = report(name, issues);
   if (!passed) tail.forEach((line) => console.log(`           ${line}`));
   return passed;
@@ -38,19 +41,11 @@ function main() {
     results.push(reportCommand("pnpm install", "pnpm", ["install"]));
   }
 
-  // 3. Secrets. Su ausencia es un warning, no un fallo.
-  if (existsSync(join(ROOT, "secrets-check.mjs"))) {
-    results.push(reportCommand("Escaneo de secrets", "node", ["secrets-check.mjs", "--all"]));
-  } else {
-    report("Escaneo de secrets", [{ level: "warn", msg: "secrets-check.mjs no encontrado: sin escaneo" }]);
-  }
-
-  // 4. Tests. Igual: sin vitest.config.ts es warning.
-  if (existsSync(join(ROOT, "vitest.config.ts"))) {
-    results.push(reportCommand("Tests", "pnpm", ["test:run"]));
-  } else {
-    report("Tests", [{ level: "warn", msg: "vitest.config.ts no encontrado: sin tests que ejecutar" }]);
-  }
+  results.push(reportCommand("Escaneo de secrets", process.execPath, ["secrets-check.mjs", "--all"]));
+  results.push(reportCommand("Pruebas del arnés", process.execPath, [
+    "--test", "scripts/catalog.test.mjs", "scripts/harness.test.mjs",
+  ]));
+  results.push(reportCommand("Tests", "pnpm", ["test:run"]));
 
   return results.every(Boolean);
 }
@@ -58,7 +53,7 @@ function main() {
 export function runFull() {
   try {
     const ok = main();
-    console.log(ok ? "[OK] Entorno listo para declarar `done`." : "Entorno NO listo. Resuelve los errores antes de avanzar.");
+    console.log(ok ? "[OK] Controles locales superados. Comprueba el resto de la evidencia antes del cierre." : "Entorno NO listo. Resuelve los errores antes de avanzar.");
     process.exit(ok ? 0 : 1);
   } catch (e) {
     console.log(`[FAIL] Error inesperado: ${e.message}`);

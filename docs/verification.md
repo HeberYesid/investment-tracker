@@ -94,6 +94,22 @@ La migración `0001_foundation.sql` es inmutable. Cambios al schema → nueva `0
 
 ## Verificación final antes de marcar una feature como `done`
 
+Usa el [modelo de revisión](revision-agentes.md). Antes y después de las pruebas
+ejecuta `node scripts/review-version.mjs` y compara ambos resultados. Conserva
+la huella en el informe externo de revisión o en la conversación. Para comprobar
+una huella recibida usa `node scripts/review-version.mjs HUELLA` reemplazando
+HUELLA por los 64 caracteres. Un cambio local invalida esa comparación.
+La huella identifica el contenido de trabajo y el commit, incluidos archivos
+nuevos que Git no ignora. No cubre dependencias instaladas, variables de entorno
+ni archivos ignorados. Los finales de línea pueden variar entre equipos.
+
+El chequeo local exige escáner y configuración de Vitest. Incluye las pruebas
+del arnés. Para depurarlas por separado usa
+`node --test scripts/catalog.test.mjs scripts/harness.test.mjs`.
+El catálogo comprueba identificadores, nombres, estados, documentos y tareas
+de cierre SDD. El revisor confirma la aprobación humana y que cada prueba
+demuestra realmente el requisito correspondiente.
+
 ```bash
 node init-full.mjs
 ```

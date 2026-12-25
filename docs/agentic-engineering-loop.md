@@ -1,5 +1,7 @@
 # Agentic Engineering Loop
 
+Primera vez aquí → [guía en lenguaje sencillo y ejemplo completo](guia-agentes.md).
+
 Metodología adaptativa para desarrollar software con agentes de IA. Combina
 intención explícita, contexto persistente, clasificación de riesgo, contratos,
 planes versionados, TDD, Gherkin, observación real, evaluación independiente y

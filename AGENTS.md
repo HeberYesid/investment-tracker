@@ -2,6 +2,9 @@
 
 Aplicación para gestionar un portafolio personal.
 
+Empieza por la [guía práctica](docs/guia-agentes.md) si es tu primera tarea.
+Usa el [modelo de revisión](docs/revision-agentes.md) para documentar la decisión.
+
 ## 1. Antes de empezar (obligatorio)
 
 Hay dos scripts de verificación. Ejecuta el que corresponda:
@@ -55,6 +58,7 @@ Reglas:
 | `src/app/AGENTS.md` | Antes de modificar pages, layouts o Route Handlers |
 | `src/lib/AGENTS.md` | Antes de modificar lógica de negocio (Supabase clients, validaciones Zod, CSV, market-data, cálculos, i18n) |
 | `supabase/AGENTS.md` | Antes de crear migraciones o modificar Edge Functions |
+| [Guía de herramientas](docs/herramientas/AGENTS.md) | Solo si necesitas consultar cómo usar una CLI o Chrome DevTools MCP |
 | `tests/AGENTS.md` | Antes de escribir tests unitarios o e2e |
 
 ## 3. Reglas
@@ -90,8 +94,8 @@ Reglas:
   `openspec/changes/archive/` para cambios archivados.
 - Registra contexto, decisión, alternativas descartadas y consecuencias en el
   `design.md` correspondiente. Para decisiones transversales, actualiza
-  `docs/architecture.md`. Un ADR corto es una opción, no una carpeta existente
-  ni un reemplazo de la aprobación del spec.
+  `docs/architecture.md`. Puedes usar el [registro de ADR](docs/adr/README.md).
+  La aprobación del spec sigue siendo obligatoria.
 - No dupliques requisitos o decisiones en README: enlaza su fuente y distingue
   lo implementado, lo propuesto y lo pendiente.
 

@@ -9,7 +9,7 @@
 //   --all     Escanea todo el código fuente
 //   (default) Escanea todo el código fuente
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execSync } from "node:child_process";
@@ -225,9 +225,6 @@ function getStagedDiff(filePath) {
 function ok(msg) {
   process.stdout.write(`${GREEN}[OK]${NC}    ${msg}\n`);
 }
-function warn(msg) {
-  process.stdout.write(`${YELLOW}[WARN]${NC}  ${msg}\n`);
-}
 function fail(msg) {
   process.stdout.write(`${RED}[FAIL]${NC}  ${msg}\n`);
 }
@@ -325,7 +322,6 @@ async function main() {
     console.log(`${RED}⚠ SECRETS CRÍTICOS DETECTADOS (${critical.length})${NC}\n`);
     for (const f of critical) {
       console.log(`  ${RED}${f.rule}${NC} en ${CYAN}${f.file}${NC}`);
-      console.log(`    ${YELLOW}${f.line.substring(0, 60)}...${NC}`);
     }
     console.log("");
   }
@@ -334,7 +330,6 @@ async function main() {
     console.log(`${YELLOW}⚠ SECRETS ALTO RIESGO (${high.length})${NC}\n`);
     for (const f of high) {
       console.log(`  ${YELLOW}${f.rule}${NC} en ${CYAN}${f.file}${NC}`);
-      console.log(`    ${YELLOW}${f.line.substring(0, 60)}...${NC}`);
     }
     console.log("");
   }

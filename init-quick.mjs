@@ -6,11 +6,13 @@
 // Ejecutar con: node init-quick.mjs
 // Para la verificación completa (antes de `done`): node init-full.mjs
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
 import { spawnSync } from "node:child_process";
+
+import { validateCatalog } from "./scripts/catalog.mjs";
 
 export const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -23,11 +25,14 @@ const BASE_FILES = [
   "docs/conventions.md",
   "docs/verification.md",
   "CHECKPOINTS.md",
+  "docs/specs.md",
+  "docs/guia-agentes.md",
+  "docs/revision-agentes.md",
+  "docs/agentic-engineering-loop.md",
+  "secrets-check.mjs",
+  "vitest.config.ts",
 ];
 
-const DEFAULT_STATUSES = ["pending", "spec_ready", "in_progress", "done", "blocked"];
-const STATUSES_REQUIRING_SPEC = new Set(["spec_ready", "in_progress", "done"]);
-const SPEC_FILES = ["proposal.md", "design.md", "tasks.md"];
 
 // ── Reporte ────────────────────────────────────────────────
 // Cada check devuelve una lista de issues: { level: "fail" | "warn", msg }.
@@ -64,8 +69,8 @@ export function runPnpm(action) {
 
 export function checkEnvironment() {
   const issues = [];
-  const major = Number(process.versions.node.split(".")[0]);
-  if (major < 18) issues.push(fail(`Se requiere Node.js >= 18 (actual: ${process.version})`));
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 13)) issues.push(fail(`Se requiere Node.js >= 22.13 (actual: ${process.version})`));
 
   const pnpm = runPnpm("--version");
   if (pnpm.status !== 0) {
@@ -78,25 +83,10 @@ export function checkEnvironment() {
   return issues;
 }
 
-export function checkBaseFiles() {
-  return BASE_FILES.filter((f) => !existsSync(join(ROOT, f))).map((f) =>
+export function checkBaseFiles(exists = existsSync) {
+  return BASE_FILES.filter((f) => !exists(join(ROOT, f))).map((f) =>
     fail(`Falta archivo base: ${f}`),
   );
-}
-
-function hasArchivedSpecs(featureName, missing) {
-  const archiveDir = join(ROOT, "openspec", "changes", "archive");
-  if (!existsSync(archiveDir)) return false;
-
-  // Carpetas archivadas: "<nombre>" o "<YYYY-MM-DD>-<nombre>" (coincidencia exacta,
-  // para que `auth` no coincida con `oauth`).
-  const matches = readdirSync(archiveDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .filter((d) => d.name === featureName || d.name.replace(/^\d{4}-\d{2}-\d{2}-/, "") === featureName);
-
-  if (matches.length !== 1) return false;
-  const dir = join(archiveDir, matches[0].name);
-  return missing.every((file) => existsSync(join(dir, file)));
 }
 
 export function checkFeatureList() {
@@ -109,26 +99,7 @@ export function checkFeatureList() {
   } catch (e) {
     return [fail(`feature_list.json inválido: ${e.message}`)];
   }
-  if (!Array.isArray(data.features)) return [fail("feature_list.json no tiene array 'features'")];
-
-  const issues = [];
-  const validStatuses = new Set(data.rules?.valid_status ?? DEFAULT_STATUSES);
-
-  for (const f of data.features) {
-    if (!validStatuses.has(f.status)) {
-      issues.push(fail(`Estado inválido en feature ${f.id} (${f.name}): ${f.status}`));
-    }
-    if (!f.sdd || !STATUSES_REQUIRING_SPEC.has(f.status)) continue;
-
-    const changeDir = join(ROOT, "openspec", "changes", f.name);
-    const missing = SPEC_FILES.filter((sf) => !existsSync(join(changeDir, sf)));
-    if (missing.length > 0 && !hasArchivedSpecs(f.name, missing)) {
-      for (const sf of missing) {
-        issues.push(fail(`feature ${f.id} (${f.name}) en ${f.status} sin openspec/changes/${f.name}/${sf} (ni en archive)`));
-      }
-    }
-  }
-  return issues;
+  return validateCatalog(ROOT, data).map(fail);
 }
 
 // ── Orquestación ───────────────────────────────────────────

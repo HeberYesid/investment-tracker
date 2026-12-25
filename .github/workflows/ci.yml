@@ -28,10 +28,17 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: .node-version
           cache: "pnpm"
 
       - run: pnpm install --frozen-lockfile
+
+      - name: Validate agent instructions and feature catalog
+        run: node init-quick.mjs
+
+      - run: node --test scripts/catalog.test.mjs scripts/harness.test.mjs
+
+      - run: node secrets-check.mjs --all
 
       - run: pnpm lint
 
@@ -52,7 +59,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version-file: .node-version
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps --only-shell chromium
