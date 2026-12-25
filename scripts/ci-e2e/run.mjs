@@ -93,16 +93,14 @@ function reportE2eFailure(reportFile, specs) {
   }
 }
 
-const catalogMigration = "supabase/migrations/0015_secure_shared_asset_catalog.sql";
-const dispatchMigration = "supabase/migrations/0019_authorize_price_history_dispatch.sql";
 const dbContainer = `supabase_db_${project}`;
 
 function containerIds() {
   return run("docker", ["ps", "-aq", "--filter", `name=^/${dbContainer}$`], { capture: true }).trim();
 }
 
-function postgres(container, sql, label, role = "postgres") {
-  return run("docker", ["exec", "-i", container, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-h", "/var/run/postgresql", "-U", role, "-d", "postgres"], {
+function postgres(container, sql, label) {
+  return run("docker", ["exec", "-i", container, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-h", "/var/run/postgresql", "-U", "postgres", "-d", "postgres"], {
     capture: true, input: sql, label,
   }).trim();
 }
@@ -177,13 +175,11 @@ try {
   const configDir = join(workdir, "supabase");
   mkdirSync(join(configDir, "migrations"), { recursive: true });
   const migrations = run("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", "supabase/migrations"], { capture: true }).trim().split(/\r?\n/).sort();
-  const split = migrations.indexOf(catalogMigration);
-  if (split < 1 || migrations.some((file) => !/^supabase\/migrations\/\d{4}_[a-z0-9_]+\.sql$/i.test(file)) ||
+  if (migrations.some((file) => !/^supabase\/migrations\/\d{4}_[a-z0-9_]+\.sql$/i.test(file)) ||
     new Set(migrations.map((file) => file.split("/").at(-1).split("_")[0])).size !== migrations.length) {
     throw new Error("No se detectó el conjunto esperado de migraciones versionadas.");
   }
-  const earlier = migrations.slice(0, split);
-  for (const file of earlier) {
+  for (const file of migrations) {
     copyFileSync(join(root, file), join(workdir, file));
   }
   const config = readFileSync(join(root, "supabase", "config.toml"), "utf8");
@@ -220,9 +216,7 @@ try {
   }
   const container = containerIds();
   if (!/^[a-f0-9]{12}$/.test(container)) throw new Error("No se identificó el contenedor PostgreSQL del stack efímero.");
-  assertMigrationHistory(container, earlier);
-  // El migrador normal no puede transferir las funciones a sus roles sin LOGIN.
-  postgres(container, readFileSync(join(root, catalogMigration), "utf8"), "Aplicación local de 0015", "supabase_admin");
+  assertMigrationHistory(container, migrations);
   const owners = postgres(container, `select pg_get_userbyid(proowner) from pg_proc where oid in (
     'public.resolve_asset_references(uuid,text,uuid,jsonb)'::regprocedure,
     'public.fill_missing_asset_metadata(uuid,jsonb,text,text)'::regprocedure
@@ -230,18 +224,6 @@ try {
   if (owners.replace(/\r\n/g, "\n") !== "asset_metadata_writer\nasset_catalog_writer") {
     throw new Error("Los propietarios de las funciones del catálogo no son los esperados.");
   }
-  for (const file of migrations.slice(split).filter((file) => file !== dispatchMigration)) copyFileSync(join(root, file), join(workdir, file));
-  run("supabase", ["migration", "repair", "0015", "--status", "applied", "--workdir", workdir], { capture: true, label: "Registro local de 0015" });
-  if (migrations.length > split + 1) {
-    run("supabase", ["migration", "up", "--workdir", workdir], { capture: true, label: "Migraciones posteriores a 0015", migrations: true });
-  }
-  if (migrations.includes(dispatchMigration)) {
-    // El migrador ordinario no es propietario de la cola instalada por pg_net.
-    postgres(container, readFileSync(join(root, dispatchMigration), "utf8"), "Aplicación local de 0019", "supabase_admin");
-    copyFileSync(join(root, dispatchMigration), join(workdir, dispatchMigration));
-    run("supabase", ["migration", "repair", "0019", "--status", "applied", "--workdir", workdir], { capture: true, label: "Registro local de 0019" });
-  }
-  assertMigrationHistory(container, migrations);
   postgres(container, readFileSync(join(root, "supabase", "seed_demo.sql"), "utf8"), "Seed local de la demo");
   postgres(container, "notify pgrst, 'reload schema';", "Recarga del esquema de PostgREST");
   console.log(`Migraciones verificadas: ${migrations.length}; propietarios del catálogo y seed local comprobados.`);
@@ -264,11 +246,11 @@ try {
     }
     if (monthly) {
       await verifyConcurrentCopInserts(container);
-      const readsQueue = postgres(container, `select bool_or(
-        has_table_privilege(role, 'net.http_request_queue', 'SELECT')
-        or has_any_column_privilege(role, 'net.http_request_queue', 'SELECT')
-      ) from unnest(array['anon', 'authenticated']) as role;`, "Permisos de la cola de pg_net");
-      if (readsQueue !== "f") throw new Error("Un rol web puede leer la cola de pg_net.");
+      const webAccess = postgres(container, `select bool_or(
+        has_function_privilege(role, 'public.enqueue_sync_run(text)', 'EXECUTE')
+        or has_function_privilege(role, 'public.claim_price_history_run()', 'EXECUTE')
+      ) from unnest(array['anon', 'authenticated']) as role;`, "Permisos del despacho histórico");
+      if (webAccess !== "f") throw new Error("Un rol web puede autorizar o reclamar ejecuciones.");
       env.MONTHLY_E2E_ISOLATED = "1";
       env.MONTHLY_E2E_DB_CONTAINER = dbContainer;
       const denoPathExpression = "console.log(Deno.execPath())";

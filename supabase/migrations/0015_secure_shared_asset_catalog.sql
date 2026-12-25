@@ -39,6 +39,37 @@ begin
 end;
 $$;
 
+-- ALTER OWNER exige SET ROLE y CREATE en el esquema de destino. Para
+-- reinstalar también necesitamos actuar como el dueño anterior de cada RPC.
+create temporary table catalog_install_grants on commit drop as
+select rolname,
+       not (pg_has_role(current_user, oid, 'SET') and pg_has_role(current_user, oid, 'USAGE')) as membership,
+       not has_schema_privilege(oid, 'public', 'CREATE') as schema_create
+from pg_roles
+where rolname in ('asset_catalog_writer', 'asset_metadata_writer')
+  and not (select rolsuper from pg_roles where rolname = current_user);
+
+do $$
+declare
+  writer record;
+begin
+  for writer in select * from pg_temp.catalog_install_grants loop
+    if writer.membership then
+      -- No sobrescribir una membresía parcial concedida previamente por este mismo rol.
+      if exists (select from pg_auth_members
+                 where roleid = writer.rolname::regrole and member = current_user::regrole
+                   and grantor = current_user::regrole) then
+        raise exception 'Revisar la membresía preexistente en %', writer.rolname;
+      end if;
+      execute format('grant %I to current_user with inherit true, set true', writer.rolname);
+    end if;
+    if writer.schema_create then
+      execute format('grant create on schema public to %I', writer.rolname);
+    end if;
+  end loop;
+end;
+$$;
+
 grant usage on schema public to asset_catalog_writer, asset_metadata_writer, asset_metadata_operator;
 grant select (id, ticker, exchange, currency, asset_type) on public.assets to asset_catalog_writer;
 grant insert (ticker, exchange, currency, asset_type, name, requires_verified_quote_symbol)
@@ -413,6 +444,21 @@ revoke all on function public.fill_missing_asset_metadata(uuid,jsonb,text,text)
   from public, anon, authenticated, service_role, asset_catalog_writer, asset_metadata_operator cascade;
 grant execute on function public.fill_missing_asset_metadata(uuid,jsonb,text,text) to asset_metadata_operator;
 alter function public.fill_missing_asset_metadata(uuid,jsonb,text,text) owner to asset_metadata_writer;
+
+do $$
+declare
+  writer record;
+begin
+  for writer in select * from pg_temp.catalog_install_grants loop
+    if writer.schema_create then
+      execute format('revoke create on schema public from %I', writer.rolname);
+    end if;
+    if writer.membership then
+      execute format('revoke %I from current_user', writer.rolname);
+    end if;
+  end loop;
+end;
+$$;
 
 do $$
 begin

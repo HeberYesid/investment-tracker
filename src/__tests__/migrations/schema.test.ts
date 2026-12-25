@@ -79,9 +79,9 @@ async function applyMigrations(db: PGlite, beforeProvenance?: () => Promise<unkn
       jobid bigserial primary key,
       jobname text
     );
-    create table net.http_request_queue (id bigserial, headers jsonb);
+    create table net.http_request_queue (id bigserial, headers jsonb, body jsonb);
     grant usage on schema net to public;
-    grant select on net.http_request_queue to public, anon, authenticated;
+    grant select on net.http_request_queue to public;
     create or replace function cron.schedule(
       p_name text, p_schedule text, p_command text
     ) returns bigint
@@ -102,7 +102,7 @@ async function applyMigrations(db: PGlite, beforeProvenance?: () => Promise<unkn
     ) returns bigint
     language sql
     as $$
-      select 1::bigint;
+      insert into net.http_request_queue(headers, body) values ($2, $3) returning id;
     $$;
   `);
 
@@ -168,7 +168,7 @@ async function applyMigrations(db: PGlite, beforeProvenance?: () => Promise<unkn
   await db.exec(readFileSync(path.join(migrationsDir, "0017_verified_price_history.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0018_monthly_cop_prices.sql"), "utf8"));
   await db.exec(readFileSync(path.join(migrationsDir, "0019_authorize_price_history_dispatch.sql"), "utf8"));
-  for (const migration of ["0020_atomic_csv_imports.sql", "0021_complete_dashboard_reads.sql", "0022_price_history_provenance.sql", "0023_daily_price_alerts.sql", "0024_monthly_cop_closes.sql"]) {
+  for (const migration of ["0020_atomic_csv_imports.sql", "0021_complete_dashboard_reads.sql", "0022_price_history_provenance.sql", "0023_daily_price_alerts.sql", "0024_monthly_cop_closes.sql", "0025_claim_price_history_run.sql"]) {
     if (migration.startsWith("0022")) await beforeProvenance?.();
     await db.exec(readFileSync(path.join(migrationsDir, migration), "utf8"));
   }
@@ -216,11 +216,11 @@ itWithDb.for([1, 2])("isolates rows, sequences, grants and session state (%i)", 
            has_table_privilege('anon', 'net.http_request_queue', 'select') as granted,
            exists (select from net.http_request_queue) as populated
   `);
-  expect(rows).toEqual([{ original_role: true, marker: null, granted: false, populated: false }]);
+  expect(rows).toEqual([{ original_role: true, marker: null, granted: true, populated: false }]);
   const inserted = await db.query("insert into net.http_request_queue default values returning id::int");
   expect(inserted.rows).toEqual([{ id: 1 }]);
   await db.exec(`
-    grant select on net.http_request_queue to anon;
+    revoke select on net.http_request_queue from public;
     set test.marker = 'changed';
     set role anon;
   `);
@@ -706,7 +706,7 @@ describe("0005 sync settings migration", () => {
     await db.exec(`
       insert into public.sync_settings (key, value) values
         ('EDGE_FUNCTION_BASE', 'https://example.supabase.co'),
-        ('SUPABASE_ANON_KEY', 'fake-anon-key');
+        ('SUPABASE_ANON_KEY', 'sb_publishable_fixture');
     `);
 
     const result = await db.query<{ run_id: string }>(`
@@ -1053,7 +1053,7 @@ describe("0010 asset price history migration", () => {
     await db.exec(`
       insert into public.sync_settings (key, value) values
         ('EDGE_FUNCTION_BASE', 'https://example.supabase.co'),
-        ('SUPABASE_ANON_KEY', 'fake-anon-key');
+        ('SUPABASE_ANON_KEY', 'sb_publishable_fixture');
     `);
 
     const result = await db.query<{ run_id: string; kind: string }>(`
@@ -1073,24 +1073,41 @@ describe("0010 asset price history migration", () => {
     expect(runs.rows[0].kind).toBe("PRICES_HISTORY");
   });
 
-  itWithDb("restringe el encolado al servicio, protege la cola y asocia una huella al despacho histórico", async ({ isolatedDb: db }) => {
+  itWithDb("avisa sin exponer el trabajo y solo el servicio puede reclamarlo una vez", async ({ isolatedDb: db }) => {
     await db.exec(`
       insert into public.sync_settings (key, value) values
-        ('EDGE_FUNCTION_BASE', 'http://127.0.0.1'), ('SUPABASE_ANON_KEY', 'local-test');
-      set role anon;
+        ('EDGE_FUNCTION_BASE', 'http://127.0.0.1'), ('SUPABASE_ANON_KEY', 'sb_publishable_test');
     `);
-    await expect(db.query("select public.enqueue_sync_run('PRICES_HISTORY')")).rejects.toMatchObject({ code: "42501" });
-    await expect(db.query("select headers from net.http_request_queue")).rejects.toMatchObject({ code: "42501" });
+    const enqueue = "select public.enqueue_sync_run('PRICES_HISTORY') as id";
+    const claim = "select public.claim_price_history_run() as id";
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec("set role " + role);
+      for (const query of [enqueue, claim, "select * from public.market_sync_runs"]) {
+        await expect(db.query(query)).rejects.toMatchObject({ code: "42501" });
+      }
+      await db.exec("reset role");
+    }
+    await db.exec("set role service_role");
+    const run = await db.query(enqueue);
+    expect((await db.query(enqueue)).rows).toEqual(run.rows);
     await db.exec("reset role; set role authenticated");
-    await expect(db.query("select public.enqueue_sync_run('PRICES_HISTORY')")).rejects.toMatchObject({ code: "42501" });
-    await expect(db.query("select headers from net.http_request_queue")).rejects.toMatchObject({ code: "42501" });
+    expect((await db.query("select headers, body from net.http_request_queue")).rows).toEqual([{
+      headers: { Authorization: "Bearer sb_publishable_test", "Content-Type": "application/json" },
+      body: { event: "history-ready" },
+    }]);
     await db.exec("reset role; set role service_role");
-    await db.query("select public.enqueue_sync_run('PRICES_HISTORY')");
-    await db.exec("reset role");
-    expect((await db.query("select kind, status, length(dispatch_token_hash) as hash_length from public.market_sync_runs")).rows)
-      .toEqual([{ kind: "PRICES_HISTORY", status: "PENDING", hash_length: 64 }]);
-    await db.exec("update public.market_sync_runs set status = 'SUCCESS'; grant select (headers) on net.http_request_queue to authenticated; set role service_role");
-    await expect(db.query("select public.enqueue_sync_run('PRICES_HISTORY')")).rejects.toThrow("la cola de pg_net debe estar restringida");
+    expect((await db.query(claim)).rows).toEqual(run.rows);
+    expect((await db.query(claim)).rows).toEqual([{ id: null }]);
+  });
+
+  itWithDb("ignora trabajos vencidos, ajenos o sin permiso de despacho", async ({ isolatedDb: db }) => {
+    await db.exec(`
+      insert into public.market_sync_runs(kind, started_at, history_dispatch_pending) values
+        ('PRICES_HISTORY', now() - interval '6 minutes', true),
+        ('PRICES_HISTORY', now(), false), ('FX', now(), true);
+      set role service_role;
+    `);
+    expect((await db.query("select public.claim_price_history_run() as id")).rows).toEqual([{ id: null }]);
   });
 });
 

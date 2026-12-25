@@ -12,11 +12,10 @@
    from (values
      ('0017 vista de precios', to_regclass('public.eligible_market_prices') is not null),
      ('0018 precios mensuales COP', to_regclass('public.monthly_cop_prices') is not null),
-     ('0019 autorización del despacho histórico', exists (
-       select 1 from information_schema.columns
-       where table_schema = 'public' and table_name = 'market_sync_runs'
-         and column_name = 'dispatch_token_hash'
-     )),
+     ('0019 encolado reservado al servicio',
+       not has_function_privilege('anon', 'public.enqueue_sync_run(text)', 'EXECUTE')
+       and not has_function_privilege('authenticated', 'public.enqueue_sync_run(text)', 'EXECUTE')),
+     ('0025 despacho histórico', to_regprocedure('public.claim_price_history_run()') is not null),
      ('0020 lectura de importaciones', to_regprocedure('public.read_csv_import_rows(uuid,uuid,boolean)') is not null),
      ('0021 lecturas del tablero',
        to_regprocedure('public.read_dashboard_trades(uuid)') is not null
@@ -53,22 +52,19 @@ En **Settings → API Keys**, copia la **Publishable key** (`sb_publishable_…`
 - `PGRST202` o `Could not find the function public.read_dashboard_trades(p_portfolio_id) in the schema cache`. Verifica si están las tres funciones creadas por [la migración `0021`](../supabase/migrations/0021_complete_dashboard_reads.sql). Si existen en PostgreSQL pero la API todavía no las encuentra, ejecuta `notify pgrst, 'reload schema';` en el SQL Editor y vuelve a probar.
 - `42P01: relation "public.eligible_market_prices" does not exist` al aplicar `0021`. La vista se crea en [la migración `0017`](../supabase/migrations/0017_verified_price_history.sql). Aplica primero esa migración y sus dependencias pendientes. `0021` instala las tres funciones del tablero dentro de una transacción, así que si falla debes volver a ejecutarla completa.
 
-## La migración 0019 falla por los permisos de pg_net
+## La migración 0015 falla al transferir funciones
 
-`42501: PRICES_HISTORY: el propietario de la cola de pg_net debe retirar el acceso de lectura web` indica que `anon` o `authenticated` aún tienen acceso efectivo de lectura a alguna columna de `net.http_request_queue`. La cola puede contener encabezados privados. Comprueba el propietario y los permisos efectivos sin consultar el contenido de la cola:
+Si aparece `must be able to SET ROLE "asset_catalog_writer"`, comprueba que el ejecutor puede crear roles y esquemas y conceder `CREATE` sobre `public`. Ejecuta [0015 completa](../supabase/migrations/0015_secure_shared_asset_catalog.sql) en una transacción. La migración concede temporalmente al ejecutor acceso a los dos roles escritores y les permite recibir funciones en el esquema. Retira las concesiones temporales antes de confirmar. No concedas esos roles a usuarios de la aplicación. Si ya había una membresía parcial otorgada por el propio ejecutor, revísala antes de modificarla.
 
-```sql
-select current_user as rol_de_la_sesion,
-       pg_get_userbyid(c.relowner) as propietario,
-       has_any_column_privilege('anon', c.oid, 'SELECT') as anon_puede_leer,
-       has_any_column_privilege('authenticated', c.oid, 'SELECT') as authenticated_puede_leer
-from pg_class c
-where c.oid = to_regclass('net.http_request_queue');
-```
+## Despliegue de la sincronización histórica
 
-Para habilitar el despacho histórico, pide al propietario de la cola que retire la lectura efectiva de ambos roles, incluyendo permisos de columna o heredados si corresponde. Cuando ambas comprobaciones devuelvan `false`, vuelve a ejecutar [la migración `0019`](../supabase/migrations/0019_authorize_price_history_dispatch.sql) completa. Si el propietario es un rol gestionado al que tu cuenta no puede acceder, consulta a soporte de Supabase. [Extensión pg_net](https://supabase.com/docs/guides/database/extensions/pg_net)
+El error anterior de `0019` sobre el propietario de la cola corresponde al diseño con token. Los archivos actuales no cambian permisos de `pg_net`. La cola transporta un aviso público. El trabajo y sus resultados permanecen en PostgreSQL.
 
-Si ya tienes el esquema hasta `0016` y necesitas abrir el tablero mientras se resuelven esos permisos, aplica las migraciones pendientes `0017`, `0018` y `0020` a `0023` en ese orden desde [la carpeta de migraciones](../supabase/migrations/). Esta recuperación permite usar el tablero y las importaciones con la sincronización histórica aún pendiente. Conserva la comprobación de permisos de `0019` y deja esa versión pendiente en cualquier registro de migraciones. Si aplicaste varios archivos en una sola transacción y esta falló, todos los cambios de ese bloque se revirtieron. Vuelve a comprobar qué objetos existen antes de reintentar.
+1. Verifica la rama, la copia de seguridad y las migraciones existentes. Comprueba que `SUPABASE_ANON_KEY` contiene la clave pública JWT de rol `anon` cuando el gateway verifica JWT. Nunca utilices una clave de servicio. Evita el cambio mientras haya trabajos activos o cerca del horario del cron.
+2. En instalaciones nuevas aplica las migraciones en orden. Si ya tienes el esquema hasta `0024` y falló la antigua `0019`, aplica [0019](../supabase/migrations/0019_authorize_price_history_dispatch.sql) y [0025](../supabase/migrations/0025_claim_price_history_run.sql). Si ya se registró la antigua `0019`, aplica solo `0025`. Conserva la columna antigua si existe. Los trabajos anteriores no se reclaman automáticamente.
+3. Despliega [sync-asset-prices-history](../supabase/functions/sync-asset-prices-history/index.ts) con sus módulos compartidos en el mismo proyecto. La función y la base deben usar la misma versión del protocolo. Si falla el despliegue, pausa el despacho histórico y corrige ambos componentes antes de reanudar. Volver al protocolo anterior expondría credenciales en una cola legible.
+4. Inicia la sincronización histórica desde la aplicación como propietario. Comprueba en `market_sync_runs` que la ejecución pasa a `SUCCESS`, que `history_dispatch_pending` queda en `false` y revisa `error` por posibles fallos parciales. Un HTTP 204 también puede indicar que no había trabajo. Los avisos caducan a los cinco minutos. Si se perdió el aviso, vuelve a solicitar la sincronización después de ese plazo.
+5. Si aplicaste SQL manualmente, concilia el historial de la rama antes de reintentar Preview. Compara objetos, permisos, políticas y efectos de datos con el commit. Registra solo versiones verificadas. Un objeto representativo por archivo no basta.
 
 ## Las pruebas de migración agotan el tiempo de espera
 

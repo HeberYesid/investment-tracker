@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { createHash, randomUUID } from "node:crypto";
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
 
 const clients = vi.hoisted(() => ({ getServiceClient: vi.fn() }));
@@ -9,8 +8,7 @@ const serve = vi.fn<(handler: (request: Request) => Promise<Response>) => void>(
 const env = vi.fn<(name: string) => string | undefined>();
 
 const runId = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
-const dispatchToken = randomUUID() + randomUUID();
-const dispatchHash = createHash("sha256").update(dispatchToken).digest("hex");
+const signal = { event: "history-ready" };
 
 const workers = ["PRICES", "PRICES_HISTORY"] as const;
 const fetchMock = vi.fn<typeof fetch>();
@@ -37,13 +35,18 @@ type FixtureResult = { data?: unknown; count?: number; error: { message: string 
 
 function workerFixture(kind: typeof workers[number], failWork = false, tradeAssets?: unknown[], cachedPrices: Array<Record<string, unknown>> = []) {
   const runs: Array<Record<string, unknown>> = [
-    { id: runId, kind, status: "PENDING", started_at: new Date().toISOString(), dispatch_token_hash: dispatchHash },
+    { id: runId, kind, status: "PENDING", started_at: new Date().toISOString() },
   ];
   const inserts: Array<{ table: string; values: unknown }> = [];
   const activeAsset = { asset_id: "asset-a", assets: { yahoo_symbol: "SYNTH", ticker: "SYNTH" } };
   const benchmark = { id: "benchmark", ticker: "^GSPC", yahoo_symbol: "^GSPC" };
 
   const rpc = vi.fn(async (_name: string, args: { p_asset_id: string; p_points: unknown[] }) => {
+    if (_name === "claim_price_history_run") {
+      const pending = runs.find((row) => row.kind === "PRICES_HISTORY" && row.status === "PENDING");
+      if (pending) pending.status = "RUNNING";
+      return { data: pending?.id ?? null, error: null };
+    }
     inserts.push({ table: "market_prices", values: { asset_id: args.p_asset_id } });
     return { data: { inserted: args.p_points.length, rejected: 0, skipped: 0 }, error: null };
   });
@@ -113,10 +116,9 @@ describe("símbolos del catálogo en los workers de precios", () => {
     });
 
     const response = await handlers[workers.indexOf(kind)](new Request("http://localhost/fixture", {
-      method: "POST", body: JSON.stringify({ runId }),
-      headers: kind === "PRICES_HISTORY" ? { "x-sync-dispatch-token": dispatchToken } : {},
+      method: "POST", body: JSON.stringify(kind === "PRICES_HISTORY" ? signal : { runId }),
     }));
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(kind === "PRICES_HISTORY" ? 204 : 200);
     const symbols = fetchMock.mock.calls.map(([url]) => decodeURIComponent(new URL(String(url)).pathname.split("/").at(-1) ?? ""));
     expect(symbols).toEqual(kind === "PRICES" ? ["ALFA", "ALFA.CO", "^GSPC", "^GSPC"] : ["ALFA.CO"]);
     const assetIds = inserts.flatMap(({ values }) => Array.isArray(values) ? values : [values]).map((value) => value.asset_id);
@@ -125,17 +127,36 @@ describe("símbolos del catálogo en los workers de precios", () => {
   });
 
   it("informa si el proveedor devuelve otro símbolo y no acredita ese cierre para el activo", async () => {
-    const { rpc } = workerFixture("PRICES_HISTORY");
+    const { runs, rpc } = workerFixture("PRICES_HISTORY");
     fetchMock.mockResolvedValueOnce(Response.json({ chart: { result: [{
       meta: { currency: "USD", symbol: "OTHER" }, timestamp: [1736942400], indicators: { quote: [{ close: [80] }] },
     }] } }));
     const response = await handlers[1](new Request("http://localhost/fixture", {
-      method: "POST", body: JSON.stringify({ runId }), headers: { "x-sync-dispatch-token": dispatchToken },
+      method: "POST", body: JSON.stringify(signal),
     }));
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ assetsProcessed: 0,
-      errors: [{ assetId: "asset-a", symbol: "SYNTH", message: expect.stringContaining("no confirmó el símbolo") }] });
-    expect(rpc).not.toHaveBeenCalled();
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+    expect(runs[0].assets_processed).toBe(0);
+    expect(JSON.parse(String(runs[0].error))).toMatchObject([
+      { assetId: "asset-a", symbol: "SYNTH", message: expect.stringContaining("no confirmó el símbolo") },
+    ]);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("claim_price_history_run");
+  });
+
+  it("rechaza la selección externa del trabajo y procesa una sola vez dos avisos simultáneos", async () => {
+    const { runs } = workerFixture("PRICES_HISTORY");
+    const post = (body: object) => handlers[1](new Request("http://localhost/fixture", {
+      method: "POST", body: JSON.stringify(body),
+    }));
+    expect((await post({ ...signal, runId })).status).toBe(401);
+    expect(clients.getServiceClient).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValue(Response.json({}, { status: 404 }));
+    const responses = await Promise.all([post(signal), post(signal)]);
+    expect(responses.map((result) => result.status)).toEqual([204, 204]);
+    expect(runs[0].status).toBe("SUCCESS");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((await post(signal)).status).toBe(204);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -266,17 +266,18 @@ monthlyTest("valora COP tras ejecutar y repetir la sincronización histórica lo
   }
   const sync = () => {
     // Capturar el trabajo de pg_net dentro de la transacción para entregarlo solo al handler local.
-    const dispatch = execFileSync("docker", ["exec", "-i", container, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "supabase_admin", "-d", "postgres"], {
+    const dispatch = execFileSync("docker", ["exec", "-i", container, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"], {
       input: `begin;
         insert into public.sync_settings (key, value) values
-          ('EDGE_FUNCTION_BASE', 'http://127.0.0.1'), ('SUPABASE_ANON_KEY', 'local-test') on conflict (key) do nothing;
+          ('EDGE_FUNCTION_BASE', 'http://127.0.0.1'), ('SUPABASE_ANON_KEY', 'sb_publishable_test') on conflict (key) do nothing;
         set local role service_role;
         select public.enqueue_sync_run('PRICES_HISTORY') as run_id \\gset
         reset role;
         delete from net.http_request_queue
         where url = 'http://127.0.0.1/functions/v1/sync-asset-prices-history'
-          and convert_from(body, 'UTF8')::jsonb ->> 'runId' = :'run_id'
-        returning json_build_object('runId', :'run_id', 'token', headers ->> 'x-sync-dispatch-token');
+          and convert_from(body, 'UTF8')::jsonb = '{"event":"history-ready"}'::jsonb
+          and not (headers ? 'x-sync-dispatch-token')
+        returning json_build_object('runId', :'run_id', 'signal', convert_from(body, 'UTF8')::jsonb);
         commit;`, encoding: "utf8", timeout: 10_000, stdio: ["pipe", "pipe", "pipe"],
     }).trim();
     if (!dispatch) throw new Error("Postgres no produjo el despacho histórico local.");
@@ -287,7 +288,7 @@ monthlyTest("valora COP tras ejecutar y repetir la sincronización histórica lo
         MARKET_DATA_YAHOO_BASE_URL: "http://yahoo.test", MARKET_DATA_TRM_BASE_URL: "http://trm.test",
       }, input: dispatch, encoding: "utf8", timeout: 40_000,
     });
-    return JSON.parse(output) as { runId: string; errors: Array<{ assetId: string | null; message: string }> };
+    return JSON.parse(output) as { runId: string };
   };
   const providerRequests: string[] = [];
   page.on("request", (request) => {
@@ -300,11 +301,13 @@ monthlyTest("valora COP tras ejecutar y repetir la sincronización histórica lo
   await expect(summaryCard(page).getByText(/Falta una cotización histórica verificable/)).toHaveCount(2);
 
   for (const attempt of [1, 2]) {
-    const { runId, errors } = sync();
-    expect(errors.filter(({ assetId: failedAsset }) => failedAsset === assetId || failedAsset === null)).toEqual([]);
-    expect(await admin.from("market_sync_runs").select("kind,status,dispatch_token_hash").eq("id", runId).single()).toMatchObject({
-      data: { kind: "PRICES_HISTORY", status: "SUCCESS", dispatch_token_hash: null }, error: null,
+    const { runId } = sync();
+    const result = await admin.from("market_sync_runs").select("kind,status,history_dispatch_pending,error").eq("id", runId).single();
+    expect(result).toMatchObject({
+      data: { kind: "PRICES_HISTORY", status: "SUCCESS", history_dispatch_pending: false }, error: null,
     });
+    const errors: Array<{ assetId: string | null }> = JSON.parse(result.data?.error ?? "[]");
+    expect(errors.filter(({ assetId: failedAsset }) => failedAsset === assetId || failedAsset === null)).toEqual([]);
     expect(await admin.from("monthly_cop_prices").select("quote_date,price_usd::text").eq("asset_id", assetId).order("quote_date")).toMatchObject({
       data: [{ quote_date: opening, price_usd: "1.00000000" }, { quote_date: end, price_usd: "2.00000000" }], error: null,
     });

@@ -18,7 +18,7 @@ En Linux, usar `pnpm exec playwright install --with-deps chromium` para instalar
 
 Para comprobar solo el arranque y cierre, ejecutar `node scripts/ci-e2e/run.mjs --prepare-only` con Supabase CLI 3.2.0 disponible en `PATH`. Si otro stack ocupa los puertos de Supabase, asignar `CI_E2E_SUPABASE_PORT_BASE` a un bloque libre: base para shadow, base + 1 para API, + 2 para PostgreSQL y + 4 para Mailpit. El navegador y el callback de Auth usan `http://localhost:3100` para compartir las cookies del inicio de sesión.
 
-El CLI aplica las migraciones ordinarias. El runner aplica `0015` y `0018` con `supabase_admin`, por el socket PostgreSQL del contenedor descartable: la primera transfiere la propiedad de funciones del catálogo y la segunda restringe la cola de `pg_net`. Registra las dos migraciones locales, comprueba el historial completo y solo entonces siembra y recarga PostgREST.
+La CLI aplica y registra todas las migraciones en orden. El runner comprueba el historial y los propietarios de las funciones de `0015` antes de cargar la demo. El piloto mensual verifica que los roles web carecen de permisos para crear o reclamar trabajos. La cola puede ser legible porque solo recibe un aviso público y la clave pública del gateway. Consulta [el despliegue de la sincronización histórica](solucion-de-problemas-local.md#despliegue-de-la-sincronización-histórica).
 
 Para comprobar la valoración mensual, usar `node scripts/ci-e2e/run.mjs --monthly-summary`. El piloto levanta el mismo entorno aislado, verifica permisos y concurrencia de la serie COP y ejecuta cuatro pruebas de Chromium con proveedores simulados en Deno. [Evidencia y alcance](../progress/impl_monthly-summary-cop.md).
 

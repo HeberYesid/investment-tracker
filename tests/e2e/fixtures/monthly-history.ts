@@ -27,17 +27,16 @@ globalThis.fetch = (async (input, init) => {
   throw new Error("Destino inesperado en la sincronización aislada.");
 }) satisfies typeof fetch;
 
-const { runId, token } = await new Response(Deno.stdin.readable).json();
-const request = (dispatchToken?: string) => new Request("http://localhost/functions/v1/sync-asset-prices-history", {
+const { runId, signal } = await new Response(Deno.stdin.readable).json();
+const request = (body: unknown) => new Request("http://localhost/functions/v1/sync-asset-prices-history", {
   method: "POST",
-  body: JSON.stringify({ runId }),
-  headers: dispatchToken ? { "x-sync-dispatch-token": dispatchToken } : {},
+  body: JSON.stringify(body),
 });
-const invalidToken = crypto.randomUUID() + crypto.randomUUID();
-for (const denied of [request(), request(invalidToken)]) {
+for (const denied of [request({ runId }), request({ ...signal, runId })]) {
   if ((await handlePriceHistoryRequest(denied)).status !== 401) throw new Error("Se aceptó un despacho no autorizado.");
 }
-const response = await handlePriceHistoryRequest(request(token));
-if (!response.ok) throw new Error(`PRICES_HISTORY respondió ${response.status}.`);
-if ((await handlePriceHistoryRequest(request(token))).status !== 401) throw new Error("Se aceptó un despacho ya consumido.");
-console.log(JSON.stringify(await response.json()));
+const responses = await Promise.all([handlePriceHistoryRequest(request(signal)), handlePriceHistoryRequest(request(signal))]);
+if (responses.some((response) => response.status !== 204 || response.body !== null)) {
+  throw new Error("El aviso histórico debe responder sin datos.");
+}
+console.log(JSON.stringify({ runId }));
