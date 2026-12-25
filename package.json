@@ -11,7 +11,8 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit --tsBuildInfoFile typecheck.tsbuildinfo",
+    "typecheck:watch": "tsc --noEmit --watch --tsBuildInfoFile typecheck.watch.tsbuildinfo"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",
