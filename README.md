@@ -12,13 +12,22 @@ Más adelante, la app puede convertirse en un producto público si el uso person
 
 ## Getting Started
 
-Usa Node.js 22 o superior y pnpm 11.5.2 (`package.json`). Desde la raíz, instala las dependencias del lockfile:
+### Windows con doble clic
+
+- **[Iniciar.cmd](Iniciar.cmd)** abre [Investment Tracker](http://127.0.0.1:3000) en tu navegador. Si ya está en marcha, reutiliza el servidor. Requiere [configurar Supabase](#environment) y usar `NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000`.
+- **[Demo.cmd](Demo.cmd)** abre la [vista previa con datos ficticios](#vista-previa-local-con-datos-ficticios) sin configurar Supabase.
+
+Deja abierta la ventana del servidor mientras trabajas. Pulsa **Ctrl+C** en esa ventana para detenerlo. Ambos accesos instalan las dependencias si falta Next.js. Usan Node y pnpm del sistema o la instalación portátil en `..\investment-tracker-tools\node-v24.13.0-win-x64`.
+
+### Desde la terminal
+
+Usa Node.js 22.13 o superior y pnpm 11.5.2 (`package.json`). Desde la raíz, instala las dependencias del lockfile:
 
 ```bash
 pnpm install --frozen-lockfile
 ```
 
-Para probar el inicio de sesión y guardar datos, completa las [variables de entorno](#environment), aplica en orden las migraciones de `supabase/migrations/` a tu proyecto Supabase y sigue la [guía de acceso](#acceso-y-cuentas). Luego inicia el servidor:
+Para probar el inicio de sesión y guardar datos, completa las [variables de entorno](#environment), aplica las migraciones pendientes en orden y sigue la [guía de acceso](#acceso-y-cuentas). Usa las [comprobaciones de Supabase](docs/solucion-de-problemas-local.md#antes-de-arrancar-con-supabase) para detectar un esquema incompleto antes de iniciar el servidor:
 
 ```bash
 pnpm dev
@@ -47,7 +56,9 @@ SUPABASE_SERVICE_ROLE_KEY=
 NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000
 ```
 
-Never expose `SUPABASE_SERVICE_ROLE_KEY` in browser code or `NEXT_PUBLIC_` variables.
+Usa la **Publishable key** (`sb_publishable_…`) en `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` y la **Secret key** (`sb_secret_…`) en `SUPABASE_SERVICE_ROLE_KEY`. Ambas deben pertenecer al proyecto de `NEXT_PUBLIC_SUPABASE_URL`. Conserva la clave privada en `.env.local`, que Git ignora.
+
+Si Git o Node fallan, Supabase devuelve `401` o el tablero informa que falta una función, consulta la [guía de solución de problemas](docs/solucion-de-problemas-local.md).
 
 ## Setup y entorno
 
