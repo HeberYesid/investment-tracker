@@ -55,7 +55,7 @@ jobs:
           node-version: "24"
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: Test critical flows against a disposable Supabase stack
         run: npm exec --yes --package=supabase@3.2.0 -- node scripts/ci-e2e/run.mjs
 
