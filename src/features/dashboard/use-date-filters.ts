@@ -1,29 +1,41 @@
 "use client";
 
-import { useOptimistic, useTransition } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
-export function useDateFilters(from: string, to: string) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const [pending, startTransition] = useTransition();
-  const [dates, setDates] = useOptimistic({ from, to });
+import { EvolutionQuery } from "@/lib/validations/dashboard";
+
+export function useDateFilters(from: string, to: string, source: object) {
+  const [selection, setSelection] = useState({ from, to, source });
+  if (selection.source !== source) setSelection({ from, to, source });
+
+  useEffect(() => {
+    function restore() {
+      const params = new URLSearchParams(window.location.search);
+      setSelection({
+        from: EvolutionQuery.shape.from.safeParse(params.getAll("from").at(-1)).data ?? "",
+        to: EvolutionQuery.shape.to.safeParse(params.getAll("to").at(-1)).data ?? "",
+        source,
+      });
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [source]);
 
   function setFilters(newFrom: string, newTo: string) {
-    const params = new URLSearchParams(searchParams.toString());
-    if (newFrom) params.set("from", newFrom);
-    else params.delete("from");
-    if (newTo) params.set("to", newTo);
-    else params.delete("to");
-    const query = params.toString();
-    startTransition(() => {
-      setDates({ from: newFrom, to: newTo });
-      router.replace(query ? `/?${query}` : "/", { scroll: false });
-    });
+    const url = new URL(window.location.href);
+    if (newFrom) url.searchParams.set("from", newFrom);
+    else url.searchParams.delete("from");
+    if (newTo) url.searchParams.set("to", newTo);
+    else url.searchParams.delete("to");
+    window.history.replaceState(null, "", url);
+    setSelection({ from: newFrom, to: newTo, source });
   }
 
   const params = new URLSearchParams();
-  if (from) params.set("from", from);
-  if (to) params.set("to", to);
-  return { ...dates, setFilters, pending, queryString: params.size ? `&${params}` : "" };
+  if (selection.from) params.set("from", selection.from);
+  if (selection.to) params.set("to", selection.to);
+  return {
+    from: selection.from, to: selection.to, setFilters, queryString: params.toString(),
+    changed: selection.from !== from || selection.to !== to,
+  };
 }

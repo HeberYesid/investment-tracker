@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { badRequest, serverError, validationError } from "@/lib/api/errors";
 import { requireApiUserWithPortfolio } from "@/lib/api/auth";
-import { loadDashboardAggregate } from "@/lib/dashboard/aggregate";
+import { loadDashboardSummary } from "@/lib/dashboard/aggregate";
 import { SummaryQuery } from "@/lib/validations/dashboard";
 
 export async function GET(request: NextRequest) {
@@ -22,12 +22,8 @@ export async function GET(request: NextRequest) {
       return badRequest("portfolio_id no coincide con tu portafolio.");
     }
 
-    const aggregate = await loadDashboardAggregate(
-      portfolio.portfolioId,
-      supabase,
-    );
-
-    const response = NextResponse.json(aggregate.summary);
+    const summary = await loadDashboardSummary(portfolio.portfolioId, supabase);
+    const response = NextResponse.json(summary);
     response.headers.set("Deprecation", "true");
     response.headers.set(
       "Link",
