@@ -14,6 +14,27 @@ export async function fetchReferenceCandidates(tickers: string[]) {
   return CandidateGroups.parse(data);
 }
 
+const MAX_PARALLEL_LOOKUPS = 4;
+
+function referenceBatches(tickers: string[]) {
+  const batches: string[][] = [];
+  let batch: string[] = [];
+  let length = 0;
+  for (const ticker of new Set(tickers)) {
+    const size = new URLSearchParams({ ticker }).toString().length + 1;
+    // The endpoint accepts 50 symbols. Long encoded tickers can hit URL limits sooner.
+    if (batch.length === 50 || length + size > 4000) {
+      batches.push(batch);
+      batch = [];
+      length = 0;
+    }
+    batch.push(ticker);
+    length += size;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
 export function ReferenceSearch({ tickers, onLoad }: { tickers: string[]; onLoad: (groups: CandidateGroup[]) => void }) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -23,9 +44,11 @@ export function ReferenceSearch({ tickers, onLoad }: { tickers: string[]; onLoad
     setFailed(false);
     try {
       const groups = [];
-      const distinct = [...new Set(tickers)];
-      for (let offset = 0; offset < distinct.length; offset += 20) {
-        groups.push(...await fetchReferenceCandidates(distinct.slice(offset, offset + 20)));
+      const batches = referenceBatches(tickers);
+      for (let offset = 0; offset < batches.length; offset += MAX_PARALLEL_LOOKUPS) {
+        const wave = batches.slice(offset, offset + MAX_PARALLEL_LOOKUPS);
+        const results = await Promise.all(wave.map(fetchReferenceCandidates));
+        groups.push(...results.flat());
       }
       onLoad(groups);
     } catch { setFailed(true); }
