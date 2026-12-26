@@ -1,6 +1,12 @@
-export default function Loading() {
+import { Suspense } from "react";
+import { CurrentRouteStatus } from "./route-status";
+
+export function PageSkeleton() {
   return (
     <main className="min-h-screen bg-background text-text-primary">
+      <div className="app-width pt-4 text-sm text-text-secondary">
+        <Suspense fallback={null}><CurrentRouteStatus /></Suspense>
+      </div>
       <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 bg-surface px-4 py-5 sm:px-6 lg:px-8">
         <div className="h-14 w-full animate-pulse rounded-3xl bg-surface/80 ring-1 ring-border-subtle" />
         <div className="h-20 w-full animate-pulse rounded-[2rem] bg-surface ring-1 ring-border-subtle" />

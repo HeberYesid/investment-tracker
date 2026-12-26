@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/layout/page-skeleton";
 import "./globals.css";
 
 import { ThemeProvider } from "@/lib/theme/theme-provider";
@@ -41,7 +43,7 @@ export default function RootLayout({
       </head>
       <body className="flex min-h-full flex-col">
         <ThemeProvider>
-          {children}
+          <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
         </ThemeProvider>
       </body>
     </html>

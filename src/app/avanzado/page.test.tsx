@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AvanzadoPage from "./page";
 import AvanzadoError from "./error";
 import AvanzadoLayout from "./layout";
-import Loading from "./loading";
+import { PageSkeleton } from "@/components/layout/page-skeleton";
 
 const { loadAnnual, getContext, redirect } = vi.hoisted(() => ({
   loadAnnual: vi.fn(), getContext: vi.fn(), redirect: vi.fn((path) => { throw new Error(path); }),
 }));
 
-vi.mock("next/navigation", () => ({ redirect }));
+vi.mock("next/navigation", () => ({ redirect, usePathname: () => "/avanzado" }));
 vi.mock("@/components/layout/main-navigation", () => ({ MainNavigation: () => <nav /> }));
 vi.mock("@/lib/supabase/auth", () => ({ getPortfolioContext: getContext }));
 vi.mock("@/lib/dashboard/annual-benchmark", () => ({ loadAnnualPortfolioBenchmark: loadAnnual }));
@@ -64,7 +64,7 @@ describe("/avanzado", () => {
 
   it("anuncia la carga y reintenta el segmento sin invocar un endpoint", async () => {
     const retry = vi.fn();
-    const { unmount } = render(<Loading />);
+    const { unmount } = render(<PageSkeleton />);
     expect(screen.getByRole("status")).toHaveTextContent("Cargando comparación anual");
     unmount();
     render(<AvanzadoError retry={retry} />);
