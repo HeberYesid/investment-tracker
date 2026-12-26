@@ -5,8 +5,7 @@ import { Plus } from "lucide-react";
 import { MainNavigation } from "@/components/layout/main-navigation";
 import { Button } from "@/components/ui/button";
 import { getTradeLabels } from "@/lib/i18n/trades";
-import { requireCurrentPortfolio } from "@/lib/supabase/auth";
-import { createUserSupabaseClient } from "@/lib/supabase/server";
+import { requireActiveContext } from "@/lib/supabase/auth";
 import { fetchTradesPage } from "@/lib/trades/queries";
 import { TradeListQuery } from "@/lib/validations/trades";
 
@@ -18,9 +17,8 @@ const INITIAL_LIMIT = 50;
 const SMALL_TRADE_THRESHOLD_USD = 1;
 
 export default async function TradesPage() {
-  const portfolio = await requireCurrentPortfolio();
+  const { portfolio, supabase } = await requireActiveContext();
   const canWrite = portfolio.role !== "VIEWER";
-  const supabase = await createUserSupabaseClient();
 
   const initialQuery = TradeListQuery.parse({
     page: 1,

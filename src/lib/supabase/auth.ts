@@ -79,9 +79,13 @@ export const getCurrentPortfolio = cache(async (): Promise<CurrentPortfolio | nu
   return context.kind === "active" ? context.portfolio : null;
 });
 
-export async function requireCurrentPortfolio(): Promise<CurrentPortfolio> {
+export async function requireActiveContext() {
   const context = await getPortfolioContext();
   if (context.kind === "anonymous") redirect("/login");
   if (context.kind !== "active") redirect("/");
-  return context.portfolio;
+  return context;
+}
+
+export async function requireCurrentPortfolio(): Promise<CurrentPortfolio> {
+  return (await requireActiveContext()).portfolio;
 }
