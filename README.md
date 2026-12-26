@@ -17,6 +17,8 @@ Más adelante, la app puede convertirse en un producto público si el uso person
 - **[Iniciar.cmd](Iniciar.cmd)** abre [Investment Tracker](http://127.0.0.1:3000) en tu navegador. Si ya está en marcha, reutiliza el servidor. Requiere [configurar Supabase](#environment) y usar `NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000`.
 - **[Demo.cmd](Demo.cmd)** abre la [vista previa con datos ficticios](#vista-previa-local-con-datos-ficticios) sin configurar Supabase.
 
+Al iniciar un servidor nuevo, `Iniciar.cmd` prepara una compilación de producción y la reutiliza en los siguientes arranques. La primera apertura tarda más. Si cambias el código o la configuración, detén el servidor con **Ctrl+C** y vuelve a abrirlo para recompilar. Para ver cambios mientras editas, usa `pnpm dev`.
+
 Deja abierta la ventana del servidor mientras trabajas. Pulsa **Ctrl+C** en esa ventana para detenerlo. Ambos accesos instalan las dependencias si falta Next.js. Usan Node y pnpm del sistema o la instalación portátil en `..\investment-tracker-tools\node-v24.13.0-win-x64`.
 
 ### Desde la terminal
