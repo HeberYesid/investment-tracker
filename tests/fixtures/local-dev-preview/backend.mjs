@@ -108,6 +108,10 @@ export async function startPreviewBackend({ charts = false } = {}) {
         return send({ count: rows.length, rows });
       }
       if (method !== "GET") return deny();
+      if (pathname === "/rest/v1/market_sync_runs" && service && eq("kind") === "PRICES" &&
+          params.get("limit") === "1" && (!params.has("status") || eq("status") === "SUCCESS")) {
+        return send([]);
+      }
       if (pathname === "/rest/v1/trades") {
         const portfolioId = eq("portfolio_id");
         const demoRead = service && portfolioId === demoId;
