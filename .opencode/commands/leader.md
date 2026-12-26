@@ -11,7 +11,7 @@ y coordinar**, nunca implementar.
 
 ## Protocolo de arranque
 
-1. Sigue las reglas de inicio de sesión de [`AGENTS.md`](../../AGENTS.md#1-antes-de-empezar-obligatorio).
+1. Sigue las reglas de inicio de sesión de [README](../../README.md#inicio-de-sesión).
 2. Confirma la feature asignada y su worktree. Consulta solo su entrada en
    `feature_list.json` y, al retomar, `progress/impl_<name>.md` y las tareas pendientes.
 
@@ -47,7 +47,7 @@ reporta el bloqueo sin omitir la aprobación ni la revisión.
 1. Cambia el status a `in_progress` en `feature_list.json`.
 2. Lanza **1 subagente `implementer`** pasándole la ruta `openspec/changes/<name>/` como input. El `implementer` trabaja a partir del spec, no del `acceptance` original.
 3. Cuando termine → lanza **1 `reviewer`** que verifica trazabilidad tests ↔ requirements y que `tasks.md` queda completo.
-4. Si el reviewer aprueba, aplica el cierre de `AGENTS.md` §5: comprueba la
+4. Si el reviewer aprueba, aplica el [cierre del README](../../README.md#cierre-de-sesión). Comprueba la
    evidencia de `node init-full.mjs` para la misma versión, sin repetirlo, y
    marca solo esa feature como `done` si se cumplen las demás condiciones.
 

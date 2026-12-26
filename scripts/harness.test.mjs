@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { checkBaseFiles } from "../init-quick.mjs";
 import { reviewVersion } from "./review-version.mjs";
 
-for (const missing of ["secrets-check.mjs", "vitest.config.ts"]) {
+for (const missing of ["README.md", "secrets-check.mjs", "vitest.config.ts"]) {
   test("bloquea el cierre si falta " + missing, () => {
     const issues = checkBaseFiles(path => !path.endsWith(missing));
     assert.ok(issues.some(issue => issue.level === "fail" && issue.msg.includes(missing)));

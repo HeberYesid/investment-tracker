@@ -10,4 +10,4 @@
 
 **Cuándo reevaluar.** Conciliar dos cierres propios y comprobar reimportación y restauración en limpio. Si se decide explorar un producto público, usar una demo con datos ficticios y observar si cinco personas que usen al menos dos brókeres volverían para otro cierre. Son criterios propuestos, no resultados ya obtenidos.
 
-**Fuentes:** [prioridad del proyecto](../../AGENTS.md#prioridad-de-producto) e [investigación de demanda y alternativas](../investigacion-demanda-portafolios.md).
+**Fuentes:** [prioridad del proyecto](../../README.md#enfoque-del-proyecto) e [investigación de demanda y alternativas](../investigacion-demanda-portafolios.md).

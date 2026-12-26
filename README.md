@@ -2,6 +2,8 @@
 
 Mobile-first web application for tracking investments across eToro, XTB, Trii, and eTrading Bancolombia with USD as base currency.
 
+[Trabajo con agentes](#trabajo-con-agentes) · [Demo interactiva](#demo-de-la-metodología) · [Diagramas e inventario del proyecto](docs/archify/README.md)
+
 ## Enfoque del proyecto
 
 La prioridad es que la app funcione primero como **herramienta personal y privada**: importar extractos de los brókeres que uso, revisar cada portafolio y conciliar el total en COP y USD. La dirección elegida es que los movimientos se procesen y se guarden en el dispositivo, con un respaldo cifrado que se pueda restaurar sin cuenta.
@@ -111,8 +113,6 @@ pnpm test:e2e
 pnpm build
 ```
 
-El [chequeo de inicio de sesión](AGENTS.md#1-antes-de-empezar-obligatorio) revisa el entorno, los archivos base y las especificaciones requeridas una vez por sesión. Antes de cerrar una feature, `node init-full.mjs` añade el escaneo de secretos y los tests unitarios. Consulta la [guía de verificación](docs/verification.md) para tipos, lint, build y pruebas de extremo a extremo.
-
 ## Mapa del código
 
 - **Entrada y sesión:** [`src/app/`](src/app/) contiene las páginas, el callback de autenticación y las rutas HTTP. Empieza por la [portada](src/app/page.tsx) y sigue con la [resolución de sesión y portafolio](src/lib/supabase/auth.ts).
@@ -210,3 +210,47 @@ La interfaz se mantiene únicamente en español.
 ## Notes
 
 - ESLint requiere `@eslint/eslintrc` resuelto por pnpm store; si rompe tras cambios de deps, correr `pnpm install` antes de `pnpm lint`.
+
+## Trabajo con agentes
+
+[Demo interactiva](#demo-de-la-metodología) · [Guía por rol](docs/guia-agentes.md) · [Modelo de revisión](docs/revision-agentes.md)
+
+### Inicio de sesión
+
+1. Ejecuta `node init-quick.mjs` una sola vez en el primer turno. Reutiliza el resultado al retomar, compactar contexto o usar OpenCode. Si falla, resuelve el error o repórtalo antes de avanzar. Ante un fallo de verificación, lee solo las líneas `[FAIL]` y su detalle. No repitas el comando sin cambiar algo.
+2. Revisa el estado de Git y conserva los cambios ajenos. Antes de modificar código, ejecuta `pnpm test:run` una vez y reporta fallos previos antes de editar. Para consultas o cambios exclusivamente documentales, no ejecutes `init-full.mjs`.
+3. Identifica la tarea asignada en el [catálogo](feature_list.json), fuente oficial de alcance, aceptación y estado. Para retomar, consulta `progress/impl_<name>.md` y las tareas pendientes de su especificación. Si falta contexto, empieza por entradas activas o bloqueadas. Usa [el índice](progress/current.md) para navegar y [el historial](progress/history.md) solo para antecedentes.
+
+### Alcance y permisos
+
+- Para trabajo nuevo, elige la [ruta según riesgo e incertidumbre](docs/agentic-engineering-loop.md#selección-de-ruta). Define resultado y evidencia. Antes de cambiar el arnés o la configuración, revisa las instrucciones y herramientas disponibles.
+- Una funcionalidad por sesión y carpeta de trabajo. Para cambios independientes usa ramas, worktrees y sesiones separados. Acuerda el orden si comparten migraciones, contratos cambiantes o decisiones pendientes. Conserva las aprobaciones, estados y notas de otras tareas al integrar.
+- Antes de implementar consulta [arquitectura](docs/architecture.md), [convenciones](docs/conventions.md) y las reglas de la capa afectada. Lee la guía pertinente en `node_modules/next/dist/docs/` antes de escribir código y evita las API que Next.js marca como obsoletas.
+
+| Cambio | Reglas |
+| --- | --- |
+| Páginas, layouts y rutas HTTP | [Aplicación](src/app/AGENTS.md) |
+| Datos, cálculos, validación e idiomas | [Lógica](src/lib/AGENTS.md) |
+| Migraciones y funciones de Supabase | [Supabase](supabase/AGENTS.md) |
+| Pruebas unitarias o de extremo a extremo | [Pruebas](tests/AGENTS.md) |
+| Consultas sobre CLI o Chrome DevTools MCP | [Herramientas](docs/herramientas/AGENTS.md) |
+
+### Desarrollo con especificación
+
+Para trabajo de más de una sesión, usa OpenSpec primero (`openspec-propose`). Lee [las reglas de especificación](docs/specs.md) antes de trabajar en un cambio con `sdd: true` o redactar una especificación. Retoma la etapa vigente sin reiniciar el flujo.
+
+1. En `pending`, el coordinador delega en `spec-author` la creación de `openspec/changes/<name>/`. Registra requisitos R1, R2… en `proposal.md`, contexto, decisión, alternativas y consecuencias en `design.md`, y pasos en `tasks.md`. Consulta también `openspec/changes/archive/`. Las decisiones transversales van en arquitectura y pueden enlazar un [ADR](docs/adr/README.md).
+2. En `spec_ready`, espera aprobación humana. Solo después el coordinador cambia a `in_progress` y delega en `implementer`.
+3. El implementador reproduce el fallo, implementa y verifica cada tarea. Marca las completadas y enlaza cada requisito con una prueba en la nota de implementación.
+4. El revisor independiente comprueba tareas y trazabilidad. Si rechaza el cambio, corrige y solicita otra revisión. Ninguna ruta omite los controles aplicables.
+
+### Cierre de sesión
+
+El revisor, o quien cierra si no se exige revisión, ejecuta `node init-full.mjs`. El coordinador comprueba que la evidencia corresponde a la misma versión sin repetir la suite por separado. Si falla, falta evidencia o cambian los archivos verificados, no cierres hasta obtener un resultado válido. Aplica también la [verificación por nivel](docs/verification.md) y los [criterios de cierre](CHECKPOINTS.md).
+
+- **Completada.** Con controles y revisión aprobados, marca solo la tarea asignada como `done`. Añade un resumen con enlaces al final del historial sin reescribir entradas previas.
+- **Pendiente.** En «Para retomar» registra lo verificado, el bloqueo, la siguiente acción y si requiere autorización. Enlaza la evidencia sin duplicar el estado del catálogo. Un ajuste pequeño resuelto en la sesión no necesita nota propia.
+
+### Demo de la metodología
+
+Abre [demo-agentes.html](docs/demo-agentes.html) en un navegador desde tu copia local. Elige si procede avanzar en cada escenario. Los ejemplos usan datos ficticios y no modifican el catálogo. Ejecuta `node --test scripts/catalog.test.mjs scripts/harness.test.mjs` para contrastar los casos automáticos con las herramientas del repositorio.

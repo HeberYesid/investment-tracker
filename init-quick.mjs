@@ -20,6 +20,7 @@ const C = { red: "\x1b[0;31m", green: "\x1b[0;32m", yellow: "\x1b[0;33m", nc: "\
 
 const BASE_FILES = [
   "AGENTS.md",
+  "README.md",
   "feature_list.json",
   "docs/architecture.md",
   "docs/conventions.md",

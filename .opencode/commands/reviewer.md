@@ -20,7 +20,7 @@ El leader te pasa la feature asignada y su worktree:
 
 ### C1 — El arnés está completo
 
-- [ ] El chequeo rápido de la sesión pasó según [`AGENTS.md`](../../AGENTS.md#1-antes-de-empezar-obligatorio).
+- [ ] El chequeo rápido de la sesión pasó según [README](../../README.md#inicio-de-sesión).
 - [ ] `node init-full.mjs` pasa antes de aprobar el cierre de la feature.
 
 ### C2 — El estado es coherente

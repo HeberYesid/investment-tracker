@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Práctica de revisión · Investment Tracker</title>
+<style>
+:root{color-scheme:light dark;--ink:var(--foreground,light-dark(#172c39,#e1ecf2));--line:var(--border,light-dark(#d5e0e6,#425261));--paper:var(--card,light-dark(#f4f7fa,#202a33));--green:light-dark(#006953,#7ce2c6);--red:light-dark(#a12c35,#ffadb3);--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:15px/1.5 var(--font-sans,system-ui)}
+main{max-width:830px;margin:16px auto}button,select{font:inherit;cursor:pointer;color:inherit;background:transparent;border:1px solid var(--line);border-radius:9px;padding:9px 12px;max-width:100%}
+button:hover,select:hover{border-color:var(--green)}button:focus-visible,select:focus-visible{outline:3px solid var(--green);outline-offset:3px}
+.row,.choices{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.row{justify-content:space-between}
+small,.label{font-size:12px;font-weight:650;letter-spacing:.04em}
+.label{color:var(--green);text-transform:uppercase}
+h1{font-size:clamp(22px,4vw,30px);margin:0;letter-spacing:-.035em}h2{font-size:clamp(19px,3.4vw,24px);line-height:1.25;margin:14px 0 10px;letter-spacing:-.025em}
+p{margin:8px 0 14px}progress{width:100%;height:9px;accent-color:var(--green);display:block;margin:9px 0 16px}
+article{background:var(--paper);padding:18px;border-radius:var(--radius);margin:12px 0}
+.choices button{flex:1;font-weight:600;min-width:110px}
+.solid{background:var(--green);color:light-dark(white,#102d25);border-color:transparent}
+#feedback:not(:empty){margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.good{color:var(--green)}.bad{color:var(--red)}
+#map{display:grid;grid-template-columns:repeat(auto-fit,minmax(39px,1fr));gap:5px;margin:12px 0}
+#map button{padding:6px 0;font-size:13px;font-variant-numeric:tabular-nums}
+[aria-current=true]{box-shadow:inset 0 0 0 2px var(--green)}
+summary{cursor:pointer;font-weight:600}details{margin-top:16px}button:disabled{opacity:.55;cursor:default}
+#mode{font-weight:600}#status{font-size:14px}#picker{flex:1;min-width:105px}
+@media(max-width:470px){article{padding:14px}.row{gap:6px}button,select{font-size:14px;padding:8px}#picker{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main>
+<div class="row"><h1>¿Puede avanzar el agente?</h1><button id="reset">Reiniciar</button></div>
+<p>Decide según la evidencia disponible. Practica con datos ficticios sin modificar el proyecto.</p>
+<div class="row" id="status"><span id="count"></span><strong id="score"></strong></div>
+<progress id="bar" value="0" max="39" aria-label="Casos respondidos"></progress>
+<div class="row">
+<select id="group" aria-label="Filtrar por etapa"></select>
+<select id="picker" aria-label="Seleccionar caso"></select>
+</div>
+<article>
+<div class="row"><span class="label" id="stage"></span><small id="mode"></small></div>
+<h2 id="question" tabindex="-1"></h2><p id="scenario"></p>
+<div class="choices"><button id="yes" class="solid">Sí, procede</button><button id="no">No procede</button></div>
+<div id="feedback" aria-live="polite"></div>
+</article>
+<div class="row"><button id="prev">← Anterior</button><button id="retry">Repetir errores</button><button id="next">Siguiente →</button></div>
+<details open><summary>Mapa de casos</summary><div id="map"></div>
+<small>✓ Acierto · × Error · Sin marca, pendiente</small></details>
+<details><summary>¿Qué se verifica realmente?</summary>
+<p>Esta práctica compara tu decisión con la respuesta esperada. En el repositorio, <code>node --test scripts/catalog.test.mjs scripts/harness.test.mjs</code> contrasta los casos automáticos con el validador y los archivos obligatorios. Los permisos, la calidad de las pruebas y la aprobación independiente requieren criterio humano.</p>
+<p>Las respuestas se conservan solo mientras esta página siga abierta.</p></details>
+</main>
+<script type="application/json" id="cases">
+[["Inicio","¿Puedes seguir con una consulta sin repetir el chequeo?","El chequeo inicial ya pasó en esta sesión. El contexto se compactó y solo quieres consultar el estado.","Sí. Reutiliza el resultado y lee solo los documentos relevantes.",true],
+["Inicio","¿Puedes modificar el cálculo ahora?","Git muestra cambios ajenos. La suite de referencia tiene dos fallos que todavía no se han comunicado.","Reporta los fallos antes de editar y conserva los cambios ajenos.",false],
+["Inicio","¿Puedes corregir una errata sin crear una especificación?","El cambio es documental, reversible y cabe en esta sesión. No afecta a una tarea con especificación.","Usa la ruta rápida y revisa la diferencia. El cierre completo no aplica a este ajuste.",true],
+["Inicio","¿Puedes implementar dos cambios a la vez?","Hay dos ramas, pero ambas necesitan modificar el mismo contrato de importación.","Acuerda el contrato y el orden antes de repartir el trabajo.",false],
+["Inicio","¿Puedes abrir dos sesiones independientes?","Cada tarea tiene su rama y worktree. Una cambia la ayuda y otra prueba un cálculo independiente.","Cada sesión conserva su contexto y solo cambia su propia entrada.",true],
+["Inicio","¿Puedes modificar los índices para acelerar el panel?","El panel tarda ocho segundos. Todavía no sabes si el retraso viene de consultas o del navegador.","Primero mide dónde se consume el tiempo. Usa una investigación acotada y vuelve a elegir la ruta.",false],
+["Catálogo","¿Acepta el catálogo una idea sin documentos?","La alerta está en pending con sdd activo. Aún no se redactó la propuesta.","En pending se permite registrar la idea antes de especificarla.",true,{"status":"pending","missing":"all"}],
+["Catálogo","¿Es válida la estructura?","El JSON tiene una propiedad features con un objeto en lugar de una lista.","features debe ser una lista, incluso cuando está vacía.",false,{"invalidList":true}],
+["Catálogo","¿Pueden compartir identificador?","Dos entradas tienen id 1 y nombres distintos.","Asigna un identificador entero positivo y único.",false,{"duplicate":"id"}],
+["Catálogo","¿Pueden compartir nombre?","Dos entradas tienen identificadores distintos y el mismo nombre alerta-cop.","El nombre identifica una sola carpeta de especificación y una sola nota.",false,{"duplicate":"name"}],
+["Catálogo","¿Se admite este nombre?","La tarea se llama ../alertas.","Usa letras minúsculas y números separados por guiones o guiones bajos. No se permiten rutas.",false,{"name":"../alertas"}],
+["Catálogo","¿Es válido el estado listo?","La entrada tiene status igual a listo.","Usa uno de los estados definidos. Para esperar la aprobación usa spec_ready.",false,{"status":"listo"}],
+["Catálogo","¿Se acepta el valor de sdd?","El JSON guarda sdd como texto «true».","Usa el booleano true sin comillas.",false,{"sdd":"true"}],
+["Catálogo","¿Es válida una entrada bloqueada?","El catálogo marca blocked mientras se espera un permiso.","El estado es válido. La nota debe explicar el bloqueo y quién puede resolverlo.",true,{"status":"blocked","missing":"all"}],
+["Catálogo","¿Se puede conservar una tarea cancelada?","El catálogo indica cancelled. La idea se abandonó antes de redactar documentos.","Conserva el motivo. El validador admite este estado sin especificación.",true,{"status":"cancelled","missing":"all"}],
+["Catálogo","¿Se acepta la entrada histórica sin una especificación retroactiva?","Una entrada histórica está en done sin SDD ni documentos de OpenSpec.","El validador admite el historial sin SDD. Sigue siendo necesaria la evidencia aplicable en su momento.",true,{"sdd":false,"missing":"all"}],
+["Propuesta","¿Está lista para revisión?","La alerta está en spec_ready. Existen el diseño y las tareas, pero falta proposal.md.","La propuesta define el resultado y los requisitos que la persona debe aprobar.",false,{"status":"spec_ready","missing":"proposal.md"}],
+["Propuesta","¿Puede faltar el diseño?","La tarea ya está en in_progress, pero design.md está vacío.","Completa la decisión técnica, las alternativas y las consecuencias.",false,{"status":"in_progress","empty":"design.md"}],
+["Propuesta","¿Se acepta la propuesta sin plan?","Hay propuesta y diseño en spec_ready. Falta tasks.md.","El plan permite revisar cómo se comprobará cada requisito.",false,{"status":"spec_ready","missing":"tasks.md"}],
+["Propuesta","¿Acepta el catálogo la propuesta completa?","Los tres documentos están completos en spec_ready. Aún no hay aprobación.","La estructura es válida. Esto permite presentar la propuesta, no implementarla.",true,{"status":"spec_ready"}],
+["Propuesta","¿Puedes programar la alerta?","Los tres documentos pasaron el validador. La persona todavía no aprobó la propuesta.","Espera la aprobación humana explícita y registra la versión aprobada.",false],
+["Propuesta","¿Puedes pasar a implementación?","La persona aprobó la versión que fija el umbral en 10 %. La nota identifica esa versión.","El coordinador puede pasar a in_progress. El implementador empieza con una prueba del límite.",true],
+["Propuesta","¿Puedes incorporar el envío de correos?","La aprobación cubría alertas dentro de la aplicación. Ahora se propone enviar datos por correo.","El alcance y los permisos cambiaron. Actualiza el acuerdo y solicita aprobación.",false],
+["Pruebas","¿La prueba confirma el requisito?","R1 exige alertar cuando la pérdida sea al menos del 10 %. Compraste a 100. El sistema alerta a 90 y guarda silencio a 91.","La frontera está incluida. Conserva ambos casos y vincúlalos con R1.",true],
+["Pruebas","¿Puedes dar por cubierto R1?","La prueba pasa para una caída del 15 %, pero no prueba exactamente el 10 %.","Un error entre mayor que y mayor o igual pasaría inadvertido. Añade el caso límite.",false],
+["Pruebas","¿Puedes cerrar si las pruebas pasan al ampliar el tiempo?","El cierre normal falló. En aislamiento y con tiempos ampliados pasaron las 75 pruebas de migraciones.","La ejecución aislada ayuda a diagnosticar. Corrige la causa y verifica de nuevo con los controles normales.",false],
+["Pruebas","¿Puede continuar el cierre sin el escáner?","Falta secrets-check.mjs aunque Vitest está disponible.","El escáner es obligatorio. Restáuralo antes de verificar.",false,{"base":"secrets-check.mjs"}],
+["Pruebas","¿Puede continuar el cierre sin Vitest?","Se eliminó vitest.config.ts por accidente.","Una suite omitida no proporciona evidencia. Recupera la configuración.",false,{"base":"vitest.config.ts"}],
+["Pruebas","¿Puedes omitir el recorrido de usuario?","Cambió la confirmación de importación. Pasaron pruebas unitarias, pero el flujo crítico no se probó de extremo a extremo.","Comprueba el recorrido completo con datos ficticios antes de aprobar.",false],
+["Cierre","¿Acepta el catálogo este cierre?","La especificación tiene una tarea principal marcada y una subtarea pendiente.","Una subtarea abierta impide declarar done.",false,{"tasks":"- [x] R1\n  - [ ] R2"}],
+["Cierre","¿Basta escribir «terminado» en el plan?","tasks.md contiene texto pero ninguna casilla completada.","Debe existir una tarea marcada como completada y ninguna abierta.",false,{"tasks":"terminado"}],
+["Cierre","¿Se admite el cierre sin nota?","Todas las tareas están marcadas. Falta progress/impl_alerta-cop.md.","Registra la evidencia por requisito en la nota.",false,{"missing":"note"}],
+["Cierre","¿Sirve una nota vacía?","El archivo de implementación solo contiene espacios.","La nota debe tener contenido. La calidad de la evidencia la comprueba el revisor.",false,{"empty":"note"}],
+["Cierre","¿Se acepta una especificación archivada?","Hay una carpeta archivada con fecha, nombre exacto, tres documentos, tareas completas y nota.","El validador admite un archivo inequívoco con el nombre exacto de la tarea.",true,{"archive":1}],
+["Cierre","¿Puede elegir entre dos archivos?","Dos carpetas archivadas con distintas fechas coinciden con el nombre. No hay carpeta activa.","Resuelve la ambigüedad antes del cierre.",false,{"archive":2}],
+["Cierre","¿Es válida la estructura de cierre?","La tarea SDD tiene los tres documentos, plan completo y nota de evidencia.","El catálogo acepta la estructura. La revisión todavía debe contrastar la evidencia real.",true,{}],
+["Cierre","¿Sigue vigente la revisión?","Después de la aprobación se añadió un archivo de cálculo que Git aún no controla.","La huella incluye archivos nuevos no ignorados. Revisa el cambio y repite los controles afectados.",false],
+["Cierre","¿Puede el implementador aprobar su propia tarea SDD?","Las pruebas pasan. El mismo agente cambia su nombre de rol a revisor dentro de la conversación.","Solicita una revisión independiente de otra persona o agente.",false],
+["Cierre","¿Puedes registrar done?","La versión coincide, cada requisito tiene evidencia, los controles aplicables pasaron y el revisor independiente aprobó.","Marca solo la entrada asignada, conserva la evidencia y añade el resumen al historial.",true]]
+</script>
+<script>
+const get = id => document.getElementById(id);
+const cases = JSON.parse(get("cases").textContent);
+const ids = cases.map((_, i) => i);
+const groups = ["Todas las etapas", ...new Set(cases.map(c => c[0]))];
+const answers = new Map();
+let list = ids, index = 0;
+
+const number = i => String(i+1).padStart(2,"0");
+const wrong = () => ids.filter(i => answers.get(i) === false);
+groups.forEach((name,i) => get("group").add(new Option(name,i)));
+get("bar").max = cases.length;
+
+function show(focus=false) {
+  const [stage,question,scenario,why,expected,automatic] = cases[index];
+  const answered = answers.has(index), correct = answers.get(index);
+  get("stage").textContent = number(index)+" / "+cases.length+" · "+stage;
+  get("mode").textContent = automatic ? "Control automático" : "Decisión humana";
+  get("scenario").textContent = scenario;
+  get("question").textContent = question;
+  get("bar").value = answers.size;
+  get("count").textContent = answers.size+" de "+cases.length+" respondidos";
+  get("score").textContent = (answers.size-wrong().length)+" aciertos · "+wrong().length+" errores";
+  get("picker").replaceChildren(...list.map(i => new Option(number(i)+" · "+cases[i][1],i)));
+  get("picker").value = index;
+  get("yes").disabled = get("no").disabled = answered;
+  get("retry").disabled = !wrong().length;
+  get("prev").disabled = list.indexOf(index) === 0;
+  get("next").textContent = index === list.at(-1) ? "Volver al inicio" : "Siguiente →";
+  const feedback = get("feedback");
+  feedback.replaceChildren();
+  if(answered) {
+    const result = document.createElement("strong");
+    result.className = correct ? "good" : "bad";
+    result.textContent = (correct ? "✓ Correcto. " : "× Revisa tu decisión. ")+(expected ? "Sí procede." : "No procede.");
+    const detail = document.createElement("p");
+    detail.textContent = why;
+    feedback.append(result,detail);
+    if(answers.size===cases.length) feedback.append(wrong().length ? "Ronda completa. Repite los errores para practicar." : "¡Completaste todos los casos correctamente!");
+  }
+  get("map").replaceChildren(...list.map(i => {
+    const button = document.createElement("button");
+    const mark = !answers.has(i) ? "" : answers.get(i) ? " ✓" : " ×";
+    button.textContent = number(i)+mark;
+    button.className = !mark ? "" : answers.get(i) ? "good" : "bad";
+    button.title = cases[i][1];
+    button.setAttribute("aria-label","Caso "+(i+1)+mark+" "+button.title);
+    button.setAttribute("aria-current",String(i===index));
+    button.onclick = () => go(i);
+    return button;
+  }));
+  if(focus) get("question").focus({preventScroll:true});
+}
+
+function go(i){index=i;show(true)}
+function decide(value){
+  if(answers.has(index)) return;
+  answers.set(index,value===cases[index][4]);
+  show();
+  get("next").focus({preventScroll:true});
+}
+get("yes").onclick=()=>decide(true);
+get("no").onclick=()=>decide(false);
+get("group").onchange=()=>{
+  if(get("group").value==="retry") return;
+  get("group").querySelector('option[value="retry"]')?.remove();
+  const group = Number(get("group").value);
+  list = group ? ids.filter(i=>cases[i][0]===groups[group]) : ids;
+  go(list[0]);
+};
+get("picker").onchange=()=>go(Number(get("picker").value));
+get("next").onclick=()=>go(list[(list.indexOf(index)+1)%list.length]);
+get("prev").onclick=()=>go(list[Math.max(0,list.indexOf(index)-1)]);
+get("retry").onclick=()=>{
+  const mistakes=wrong();
+  if(!mistakes.length) return;
+  mistakes.forEach(i=>answers.delete(i));
+  if(!get("group").querySelector('option[value="retry"]')) get("group").add(new Option("Revisión de errores","retry"));
+  get("group").value="retry";
+  list=mistakes;
+  go(mistakes[0]);
+};
+get("reset").onclick=()=>{answers.clear();get("group").querySelector('option[value="retry"]')?.remove();get("group").value=0;list=ids;go(0)};
+show();
+</script>
+</body>
+</html>
