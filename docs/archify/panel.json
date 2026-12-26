@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Panel · Referencia de mercado y vigencia de precios",
+    "output": "docs/archify/panel.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "visual_preset": "signal-flow",
+    "repository": {
+      "url": "https://github.com/HeberYesid/investment-tracker",
+      "revision": "d8c81310fbe91263d27672dd7a99b4877056692d"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "GET snapshot",
+      "sublabel": "API del panel",
+      "sources": [
+        {
+          "path": "src/app/api/v1/dashboard/snapshot/route.ts",
+          "line": 10,
+          "end_line": 18
+        }
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "backend",
+      "label": "Acceso",
+      "sublabel": "Sesión y cartera",
+      "sources": [
+        {
+          "path": "src/lib/api/auth.ts",
+          "line": 43,
+          "end_line": 56
+        }
+      ]
+    },
+    {
+      "id": "stop",
+      "type": "external",
+      "label": "Sin acceso",
+      "sublabel": "Respuesta de error",
+      "sources": [
+        {
+          "path": "src/app/api/v1/dashboard/snapshot/route.ts",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "id": "loader",
+      "type": "backend",
+      "label": "Carga actual",
+      "sublabel": "Operaciones y precios",
+      "sources": [
+        {
+          "path": "src/lib/dashboard/loader.ts",
+          "line": 350,
+          "end_line": 352
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Supabase",
+      "sublabel": "PostgreSQL",
+      "sources": [
+        {
+          "path": "src/lib/dashboard/loader.ts",
+          "line": 70
+        }
+      ]
+    },
+    {
+      "id": "snap",
+      "type": "backend",
+      "label": "Composición",
+      "sublabel": "Tareas en paralelo",
+      "sources": [
+        {
+          "path": "src/lib/dashboard/snapshot.ts",
+          "line": 270,
+          "end_line": 279
+        }
+      ]
+    },
+    {
+      "id": "bench",
+      "type": "backend",
+      "label": "Referencia",
+      "sublabel": "Serie comparativa",
+      "sources": [
+        {
+          "path": "src/lib/dashboard/snapshot.ts",
+          "line": 229,
+          "end_line": 234
+        }
+      ]
+    },
+    {
+      "id": "fresh",
+      "type": "backend",
+      "label": "Vigencia",
+      "sublabel": "Precios y sincronización",
+      "sources": [
+        {
+          "path": "src/lib/dashboard/snapshot.ts",
+          "line": 255,
+          "end_line": 266
+        }
+      ]
+    },
+    {
+      "id": "out",
+      "type": "external",
+      "label": "Respuesta JSON",
+      "sublabel": "Referencia y vigencia",
+      "sources": [
+        {
+          "path": "src/app/api/v1/dashboard/snapshot/route.ts",
+          "line": 18
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "api-auth",
+      "from": "api",
+      "to": "auth",
+      "label": "Verifica sesión",
+      "citations": [
+        {
+          "path": "src/app/api/v1/dashboard/snapshot/route.ts",
+          "line": 11
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "auth-stop",
+      "from": "auth",
+      "to": "stop",
+      "label": "Sin cartera activa",
+      "citations": [
+        {
+          "path": "src/lib/api/auth.ts",
+          "line": 47,
+          "end_line": 55
+        }
+      ]
+    },
+    {
+      "id": "auth-loader",
+      "from": "auth",
+      "to": "loader",
+      "label": "Cartera activa",
+      "citations": [
+        {
+          "path": "src/app/api/v1/dashboard/snapshot/route.ts",
+          "line": 16
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "loader-db",
+      "from": "loader",
+      "to": "db",
+      "label": "Consulta por RPC",
+      "citations": [
+        {
+          "path": "src/lib/dashboard/loader.ts",
+          "line": 70
+        }
+      ]
+    },
+    {
+      "id": "loader-snap",
+      "from": "loader",
+      "to": "snap",
+      "label": "Datos actuales",
+      "citations": [
+        {
+          "path": "src/app/api/v1/dashboard/snapshot/route.ts",
+          "line": 16,
+          "end_line": 17
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "snap-bench",
+      "from": "snap",
+      "to": "bench",
+      "label": "Carga serie",
+      "citations": [
+        {
+          "path": "src/lib/dashboard/snapshot.ts",
+          "line": 276
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "snap-fresh",
+      "from": "snap",
+      "to": "fresh",
+      "label": "Evalúa precios",
+      "citations": [
+        {
+          "path": "src/lib/dashboard/snapshot.ts",
+          "line": 277
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "bench-out",
+      "from": "bench",
+      "to": "out",
+      "label": "benchmark",
+      "citations": [
+        {
+          "path": "src/lib/dashboard/snapshot.ts",
+          "line": 279
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "fresh-out",
+      "from": "fresh",
+      "to": "out",
+      "label": "freshness",
+      "citations": [
+        {
+          "path": "src/lib/dashboard/snapshot.ts",
+          "line": 279
+        }
+      ],
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Para tener en cuenta",
+      "items": [
+        "La respuesta combina la serie de referencia con indicadores de vigencia. Si falla la consulta de salud de sincronización, se omite ese dato."
+      ]
+    }
+  ]
+}

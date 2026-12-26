@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Mercado · Sincronización de cotizaciones",
+    "output": "docs/archify/precios.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "visual_preset": "signal-flow",
+    "repository": {
+      "url": "https://github.com/HeberYesid/investment-tracker",
+      "revision": "d8c81310fbe91263d27672dd7a99b4877056692d"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "job",
+      "type": "backend",
+      "label": "sync-prices",
+      "sublabel": "Edge Function",
+      "sources": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 149,
+          "end_line": 163
+        }
+      ]
+    },
+    {
+      "id": "list",
+      "type": "backend",
+      "label": "Universo",
+      "sublabel": "Activos y referencia",
+      "sources": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 165,
+          "end_line": 166
+        }
+      ]
+    },
+    {
+      "id": "yahoo",
+      "type": "external",
+      "label": "Yahoo Finance",
+      "sublabel": "Precio por símbolo",
+      "sources": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 195
+        }
+      ]
+    },
+    {
+      "id": "fail",
+      "type": "backend",
+      "label": "Error por activo",
+      "sublabel": "Continúa el lote",
+      "sources": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 199,
+          "end_line": 205
+        }
+      ]
+    },
+    {
+      "id": "fx",
+      "type": "backend",
+      "label": "Normalización",
+      "sublabel": "COP o USD",
+      "sources": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 208,
+          "end_line": 214
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Supabase",
+      "sublabel": "market_prices",
+      "sources": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 228
+        }
+      ]
+    },
+    {
+      "id": "run",
+      "type": "backend",
+      "label": "Cierre del lote",
+      "sublabel": "Procesados y fallos",
+      "sources": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 257
+        }
+      ]
+    },
+    {
+      "id": "cache",
+      "type": "backend",
+      "label": "Caché",
+      "sublabel": "market-prices",
+      "sources": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 259
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "job-list",
+      "from": "job",
+      "to": "list",
+      "label": "Inicia ejecución",
+      "citations": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 163,
+          "end_line": 166
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "list-yahoo",
+      "from": "list",
+      "to": "yahoo",
+      "label": "Pide precio",
+      "citations": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 195
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "yahoo-fail",
+      "from": "yahoo",
+      "to": "fail",
+      "label": "Sin cotización",
+      "citations": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 199,
+          "end_line": 205
+        }
+      ]
+    },
+    {
+      "id": "yahoo-fx",
+      "from": "yahoo",
+      "to": "fx",
+      "label": "Cotización válida",
+      "citations": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 207,
+          "end_line": 212
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "fx-db",
+      "from": "fx",
+      "to": "db",
+      "label": "Guarda precio",
+      "citations": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 228
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "db-run",
+      "from": "db",
+      "to": "run",
+      "label": "Finaliza lote",
+      "citations": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 257
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "fail-run",
+      "from": "fail",
+      "to": "run",
+      "label": "Registra fallos",
+      "citations": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 257
+        }
+      ]
+    },
+    {
+      "id": "run-cache",
+      "from": "run",
+      "to": "cache",
+      "label": "Invalida etiqueta",
+      "citations": [
+        {
+          "path": "supabase/functions/sync-prices/index.ts",
+          "line": 259
+        }
+      ],
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Para tener en cuenta",
+      "items": [
+        "Una ejecución puede terminar con activos fallidos. Un error general se registra por separado como fallo de la ejecución."
+      ]
+    }
+  ]
+}

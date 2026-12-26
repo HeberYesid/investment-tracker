@@ -1,0 +1,222 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Importación CSV · De la vista previa a la confirmación",
+    "output": "docs/archify/csv.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "visual_preset": "signal-flow",
+    "repository": {
+      "url": "https://github.com/HeberYesid/investment-tracker",
+      "revision": "d8c81310fbe91263d27672dd7a99b4877056692d"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "file",
+      "type": "external",
+      "label": "Archivo CSV",
+      "sublabel": "Formulario y bróker",
+      "sources": [
+        {
+          "path": "src/app/api/v1/imports/csv/preview/route.ts",
+          "line": 21,
+          "end_line": 39
+        }
+      ]
+    },
+    {
+      "id": "preview",
+      "type": "backend",
+      "label": "Vista previa",
+      "sublabel": "Permiso y formato",
+      "sources": [
+        {
+          "path": "src/app/api/v1/imports/csv/preview/route.ts",
+          "line": 16,
+          "end_line": 39
+        }
+      ]
+    },
+    {
+      "id": "reject",
+      "type": "external",
+      "label": "Archivo rechazado",
+      "sublabel": "Límite de 10 MB",
+      "sources": [
+        {
+          "path": "src/app/api/v1/imports/csv/preview/route.ts",
+          "line": 35
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Supabase",
+      "sublabel": "Filas de la importación",
+      "sources": [
+        {
+          "path": "src/app/api/v1/imports/csv/preview/route.ts",
+          "line": 118,
+          "end_line": 124
+        }
+      ]
+    },
+    {
+      "id": "commit",
+      "type": "backend",
+      "label": "Confirmación",
+      "sublabel": "Identificador y filas",
+      "sources": [
+        {
+          "path": "src/app/api/v1/imports/csv/commit/route.ts",
+          "line": 35,
+          "end_line": 42
+        }
+      ]
+    },
+    {
+      "id": "conflict",
+      "type": "external",
+      "label": "Conflicto",
+      "sublabel": "Ya confirmada",
+      "sources": [
+        {
+          "path": "src/app/api/v1/imports/csv/commit/route.ts",
+          "line": 41
+        }
+      ]
+    },
+    {
+      "id": "rpc",
+      "type": "backend",
+      "label": "Función SQL",
+      "sublabel": "confirm_csv_import",
+      "sources": [
+        {
+          "path": "src/app/api/v1/imports/csv/commit/route.ts",
+          "line": 53
+        }
+      ]
+    },
+    {
+      "id": "out",
+      "type": "external",
+      "label": "Resultado",
+      "sublabel": "Estado y recuento",
+      "sources": [
+        {
+          "path": "src/app/api/v1/imports/csv/commit/route.ts",
+          "line": 74,
+          "end_line": 79
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "file-preview",
+      "from": "file",
+      "to": "preview",
+      "label": "Adjunta CSV",
+      "citations": [
+        {
+          "path": "src/app/api/v1/imports/csv/preview/route.ts",
+          "line": 21
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "preview-reject",
+      "from": "preview",
+      "to": "reject",
+      "label": "Excede límite",
+      "citations": [
+        {
+          "path": "src/app/api/v1/imports/csv/preview/route.ts",
+          "line": 35
+        }
+      ]
+    },
+    {
+      "id": "preview-db",
+      "from": "preview",
+      "to": "db",
+      "label": "Guarda borrador",
+      "citations": [
+        {
+          "path": "src/app/api/v1/imports/csv/preview/route.ts",
+          "line": 118
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "db-commit",
+      "from": "db",
+      "to": "commit",
+      "label": "Relee filas",
+      "citations": [
+        {
+          "path": "src/app/api/v1/imports/csv/commit/route.ts",
+          "line": 39
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "commit-conflict",
+      "from": "commit",
+      "to": "conflict",
+      "label": "COMMITTED",
+      "citations": [
+        {
+          "path": "src/app/api/v1/imports/csv/commit/route.ts",
+          "line": 41
+        }
+      ]
+    },
+    {
+      "id": "commit-rpc",
+      "from": "commit",
+      "to": "rpc",
+      "label": "Confirma lote",
+      "citations": [
+        {
+          "path": "src/app/api/v1/imports/csv/commit/route.ts",
+          "line": 53
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "rpc-out",
+      "from": "rpc",
+      "to": "out",
+      "label": "Valida resultado",
+      "citations": [
+        {
+          "path": "src/app/api/v1/imports/csv/commit/route.ts",
+          "line": 74,
+          "end_line": 79
+        }
+      ],
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Para tener en cuenta",
+      "items": [
+        "La vista previa guarda las filas. La confirmación exige de nuevo permiso de escritura y comprueba el estado de la importación."
+      ]
+    }
+  ]
+}

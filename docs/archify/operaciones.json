@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Operaciones · Alta de una inversión",
+    "output": "docs/archify/operaciones.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "visual_preset": "signal-flow",
+    "repository": {
+      "url": "https://github.com/HeberYesid/investment-tracker",
+      "revision": "d8c81310fbe91263d27672dd7a99b4877056692d"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "POST trades",
+      "sublabel": "Alta manual",
+      "sources": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 40,
+          "end_line": 42
+        }
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "backend",
+      "label": "Permisos",
+      "sublabel": "Cartera y rol",
+      "sources": [
+        {
+          "path": "src/lib/api/auth.ts",
+          "line": 57,
+          "end_line": 71
+        }
+      ]
+    },
+    {
+      "id": "stop",
+      "type": "external",
+      "label": "Escritura denegada",
+      "sublabel": "Rol VIEWER",
+      "sources": [
+        {
+          "path": "src/lib/api/auth.ts",
+          "line": 62,
+          "end_line": 69
+        }
+      ]
+    },
+    {
+      "id": "check",
+      "type": "backend",
+      "label": "Validación",
+      "sublabel": "Cuerpo y bróker",
+      "sources": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 46,
+          "end_line": 61
+        }
+      ]
+    },
+    {
+      "id": "asset",
+      "type": "backend",
+      "label": "Catálogo",
+      "sublabel": "Resuelve el activo",
+      "sources": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 64,
+          "end_line": 68
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Supabase",
+      "sublabel": "trades y audit_events",
+      "sources": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 81,
+          "end_line": 104
+        }
+      ]
+    },
+    {
+      "id": "out",
+      "type": "external",
+      "label": "HTTP 201",
+      "sublabel": "Operación serializada",
+      "sources": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 117
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "api-auth",
+      "from": "api",
+      "to": "auth",
+      "label": "Pide escritura",
+      "citations": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 41
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "auth-stop",
+      "from": "auth",
+      "to": "stop",
+      "label": "Solo lectura",
+      "citations": [
+        {
+          "path": "src/lib/api/auth.ts",
+          "line": 62,
+          "end_line": 68
+        }
+      ]
+    },
+    {
+      "id": "auth-check",
+      "from": "auth",
+      "to": "check",
+      "label": "Acceso válido",
+      "citations": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 42,
+          "end_line": 50
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "check-asset",
+      "from": "check",
+      "to": "asset",
+      "label": "Bróker válido",
+      "citations": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 61,
+          "end_line": 64
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "asset-db",
+      "from": "asset",
+      "to": "db",
+      "label": "Inserta operación",
+      "citations": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 81,
+          "end_line": 82
+        }
+      ],
+      "variant": "emphasis"
+    },
+    {
+      "id": "db-out",
+      "from": "db",
+      "to": "out",
+      "label": "Tras auditoría",
+      "citations": [
+        {
+          "path": "src/app/api/v1/trades/route.ts",
+          "line": 104,
+          "end_line": 117
+        }
+      ],
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Para tener en cuenta",
+      "items": [
+        "Si la cabecera de cartera esperada difiere de la cartera activa, la API responde con un conflicto antes de escribir."
+      ]
+    }
+  ]
+}

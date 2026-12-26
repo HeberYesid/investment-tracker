@@ -46,6 +46,10 @@ next-env.d.ts
 # Índice local de skills
 /.atl/
 
+# Evidencia local de Archify con extractos de código y rutas de la máquina
+/.archify/
+/docs/archify/*.delivery.json
+
 #supabase
 supabase/.temp
 supabase/migrations/0012_assets_write_policy.sql
