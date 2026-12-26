@@ -20,7 +20,22 @@ export function callbackRequestOrigin(request: NextRequest): string {
 }
 
 export function isSameAuthOrigin(request: Request): boolean {
-  return request.headers.get("origin") === authOrigin(request);
+  const origin = request.headers.get("origin");
+  const canonical = new URL(authOrigin(request));
+  const localHosts = ["localhost", "127.0.0.1"];
+  if (!localHosts.includes(canonical.hostname)) return origin === canonical.origin;
+
+  // Next puede normalizar la IP a localhost. Host conserva el destino del navegador.
+  const url = new URL(request.url);
+  if (!localHosts.includes(url.hostname) || url.protocol !== canonical.protocol ||
+      url.port !== canonical.port) return false;
+
+  const host = request.headers.get("host") ?? url.host;
+  return localHosts.some((hostname) => {
+    const allowed = new URL(canonical.origin);
+    allowed.hostname = hostname;
+    return host === allowed.host && origin === allowed.origin;
+  });
 }
 
 export function privateAuthResponse<T extends NextResponse>(response: T): T {

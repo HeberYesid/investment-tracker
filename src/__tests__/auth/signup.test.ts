@@ -35,6 +35,26 @@ afterEach(() => {
 });
 
 describe("POST /api/v1/auth/signup", () => {
+  it.each([
+    ["localhost:3000", "http://localhost:3000", 200],
+    ["127.0.0.1:3000", "http://127.0.0.1:3000", 200],
+    ["127.0.0.1:3000", "http://localhost:3000", 403],
+    ["localhost:3000", "http://127.0.0.1:3000", 403],
+    ["localhost:3000", "http://localhost:3001", 403],
+    ["localhost:3000", "https://localhost:3000", 403],
+  ] as const)("valida el registro local en %s desde %s", async (host, origin, status) => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://127.0.0.1:3000");
+    authFetch.mockResolvedValueOnce(Response.json(session));
+    const response = await POST(new NextRequest(`http://${host}/api/v1/auth/signup`, {
+      method: "POST",
+      headers: { host, origin },
+      body: JSON.stringify(credentials),
+    }));
+    expect(response.status).toBe(status);
+    if (status === 200) expect(response.cookies.get("sb-test-auth-token")?.value).toBeTruthy();
+    else expect(authFetch).not.toHaveBeenCalled();
+  });
+
   it("deja el verificador sin iniciar sesión hasta canjear el código de confirmación", async () => {
     authFetch.mockResolvedValueOnce(Response.json(user));
     const response = await post({ ...credentials, email: ` ${credentials.email} `, next: destination });
