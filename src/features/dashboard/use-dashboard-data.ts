@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { DashboardAggregate } from "@/lib/dashboard/aggregate";
 import { loadDemoEvolution } from "@/lib/dashboard/demo-evolution";
+import { filterEvolution } from "@/lib/dashboard/filter-evolution";
 import { getDashboardLabels } from "@/lib/i18n/dashboard";
 import type { EvolutionResponse, SummaryResponse } from "@/lib/validations/dashboard";
 
@@ -39,7 +40,7 @@ async function loadPayload(
   return { ...initial, evolution };
 }
 
-export function useDashboardData(initial: DashboardPayload, query = "", changed = false, demo = false) {
+export function useDashboardData(initial: DashboardPayload, query = "", changed = false, demo = false, unfiltered = true) {
   // Returning to the server range or changing accounts discards prior filtered results.
   const source = useMemo(() => ({ initial, demo, changed }), [initial, demo, changed]);
   const selection = useMemo(() => ({ source, query }), [source, query]);
@@ -49,7 +50,11 @@ export function useDashboardData(initial: DashboardPayload, query = "", changed 
     source: typeof source; request: typeof request; payload: DashboardPayload; error: string | null;
   }>();
   const current = result?.request === request ? result : undefined;
-  const needed = changed || request === retry;
+  const local = changed && unfiltered && request !== retry && !current
+    ? filterEvolution(initial.evolution, query) : null;
+  // Commit the selected range before rendering the chart and retain it if a later request fails.
+  if (local) setResult({ source, request, payload: { ...initial, evolution: local }, error: null });
+  const needed = !current && (changed || request === retry);
 
   useEffect(() => {
     if (!needed) return;
@@ -70,7 +75,7 @@ export function useDashboardData(initial: DashboardPayload, query = "", changed 
   }, [needed, source, query, request]);
 
   return {
-    loading: needed && !current,
+    loading: needed,
     error: current?.error ?? null,
     payload: result?.source === source ? result.payload : initial,
     reload: () => setRetry({ selection, full: !current?.error || !changed }),

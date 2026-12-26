@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { DashboardPageClient } from "@/features/dashboard/dashboard-page-client";
+import { filterEvolution } from "@/lib/dashboard/filter-evolution";
 import type { EvolutionResponse } from "@/lib/validations/dashboard";
 
 const demo = vi.hoisted(() => vi.fn());
@@ -20,6 +21,37 @@ const series = (from: string): EvolutionResponse => ({
 const initial = { summary: null, evolution: series("2025-01-01") };
 const change = (value: string) => fireEvent.change(document.getElementById("dashboard-from")!, { target: { value } });
 const response = (from: string) => Response.json(series(from));
+
+it("recorta los cierres ya cargados y consulta el servidor para otro corte del mes en curso", async () => {
+  const fetch = vi.fn().mockResolvedValue(response("2026-02-01"));
+  vi.stubGlobal("fetch", fetch);
+  const evolution: EvolutionResponse = {
+    ...series("2026-01-01"), to: "2026-03-20", isEstimated: true,
+    points: [{ date: "2026-01-31", valueUsd: 10 }, { date: "2026-03-20", valueUsd: 20 }],
+    cuts: [
+      { date: "2026-01-31", quality: "estimated", partial: false },
+      { date: "2026-02-28", quality: "unavailable", partial: false },
+      { date: "2026-03-20", quality: "market", partial: true },
+    ],
+  };
+  expect(filterEvolution(evolution, "from=2026-02-01")).toEqual({
+    ...evolution, from: "2026-02-01", isEstimated: false,
+    points: evolution.points.slice(1), cuts: evolution.cuts?.slice(1),
+  });
+  expect(filterEvolution(evolution, "to=2026-02-15")).toEqual({
+    ...evolution, to: "2026-02-15", points: evolution.points.slice(0, 1), cuts: evolution.cuts?.slice(0, 1),
+  });
+  expect(filterEvolution(evolution, "from=2025-12-31")).toBeNull();
+  expect(filterEvolution(evolution, "to=2026-03-21")).toBeNull();
+  render(<DashboardPageClient initialPayload={{ summary: null, evolution }} />);
+  change("2026-02-01");
+  expect(await screen.findByText("2026-02-01")).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+  await act(async () => {
+    fireEvent.change(document.getElementById("dashboard-to")!, { target: { value: "2026-03-10" } });
+  });
+  expect(fetch).toHaveBeenCalledOnce();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

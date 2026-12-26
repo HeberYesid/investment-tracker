@@ -111,7 +111,7 @@ export function DashboardPageClient({
   const query = new URLSearchParams(filters.queryString);
   if (!isDemo && portfolioId) query.set("portfolio_id", portfolioId);
   const { loading, error, payload, reload } = useDashboardData(
-    initialPayload, query.toString(), filters.changed, isDemo,
+    initialPayload, query.toString(), filters.changed, isDemo, !from && !to,
   );
 
   return (
