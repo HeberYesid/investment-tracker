@@ -18,6 +18,14 @@ export default defineConfig({
     pool: "threads",
     maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
     exclude: ["tests/e2e/**", "node_modules/**", ".opencode/**"],
+    coverage: {
+      provider: "v8",
+      reportOnFailure: true,
+      thresholds: { statements: 78, branches: 73, functions: 76, lines: 80 },
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["**/*.d.ts", "**/__tests__/**", "**/*.test.{ts,tsx}"],
+      reporter: ["text-summary", "json-summary"],
+    },
     projects: [
       {
         extends: true,

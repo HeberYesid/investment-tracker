@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
   pull_request:
     branches: [main]
 
@@ -20,13 +20,13 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: "pnpm"
@@ -36,7 +36,7 @@ jobs:
       - name: Validate agent instructions and feature catalog
         run: node init-quick.mjs
 
-      - run: node --test scripts/catalog.test.mjs scripts/harness.test.mjs
+      - run: node --test scripts/catalog.test.mjs scripts/harness.test.mjs scripts/local-build.test.mjs scripts/ci-e2e/verify-report.test.mjs
 
       - run: node secrets-check.mjs --all
 
@@ -44,20 +44,18 @@ jobs:
 
       - run: pnpm typecheck
 
-      - run: pnpm test:run
-
-      - run: node --test scripts/ci-e2e/verify-report.test.mjs
+      - run: pnpm test:coverage
 
   production-e2e:
     name: Production Build · Critical E2E
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: "pnpm"

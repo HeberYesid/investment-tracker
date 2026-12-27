@@ -11,6 +11,7 @@
     "lint": "eslint",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage --maxWorkers=2 --testTimeout=15000 --hookTimeout=30000",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit --tsBuildInfoFile typecheck.tsbuildinfo",
     "typecheck:watch": "tsc --noEmit --watch --tsBuildInfoFile typecheck.watch.tsbuildinfo"
@@ -41,6 +42,7 @@
     "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "4.1.9",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jsdom": "^29.1.1",
