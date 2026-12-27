@@ -21,6 +21,8 @@ const eslintConfig = defineConfig([
     },
   },
   globalIgnores([
+    // Vendored agent tooling ships its own sources and prebuilt JavaScript.
+    ".agents/skills/archify/**",
     ".next/**",
     "out/**",
     "build/**",
