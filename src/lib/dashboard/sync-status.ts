@@ -25,7 +25,7 @@ export function summarizeSyncHealth(
     : failures.includes("MARKET_CLOSED") ? "MARKET_CLOSED"
     : failures.includes("UPSTREAM_NULL") ? "UPSTREAM_NULL"
     : failures.length ? "PARTIAL_FAILURE" : "NONE";
-  const attempt = latest ? Date.parse(latest.started_at) : NaN;
+  const attempt = latest ? Date.parse(latest.started_at) : Number.NaN;
   return {
     lastSuccessAt: success?.finished_at ?? null,
     lastAttemptAt: latest?.started_at ?? null,

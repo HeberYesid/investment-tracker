@@ -179,7 +179,7 @@ export function computeAnnualReturnsFromSeries(
   }
 
   const rows: ReturnsRow[] = [];
-  const years = Array.from(byYear.keys()).sort();
+  const years = Array.from(byYear.keys()).sort((a, b) => a.localeCompare(b));
 
   for (let i = 0; i < years.length; i++) {
     const year = years[i];

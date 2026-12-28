@@ -42,7 +42,7 @@ export function ImportHistory() {
   }, []);
 
   useEffect(() => {
-    fetchHistory();
+    void fetchHistory();
   }, [fetchHistory]);
 
   const statusIcon = (status: string) => {

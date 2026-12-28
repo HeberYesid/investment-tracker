@@ -230,7 +230,7 @@ function extractCells(trHtml: string): string[] {
 function stripTags(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<[^>]+>/g, "")
+    .replace(/<[^<>]+>/g, "")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")

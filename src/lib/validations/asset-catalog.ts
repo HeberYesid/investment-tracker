@@ -6,7 +6,12 @@ export const ASSET_QUOTE_CURRENCIES = ["USD", "COP"] as const;
 export const AssetId = z.guid().transform((value) => value.toLowerCase());
 
 export function normalizeCatalogTicker(ticker: string) {
-  return ticker.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, "").replace(/[a-z]/g, (letter) => letter.toUpperCase());
+  const whitespace = /[ \t\n\r\f\v]/;
+  let start = 0;
+  let end = ticker.length;
+  while (start < end && whitespace.test(ticker.charAt(start))) start++;
+  while (end > start && whitespace.test(ticker.charAt(end - 1))) end--;
+  return ticker.slice(start, end).replace(/[a-z]/g, (letter) => letter.toUpperCase());
 }
 
 export const CatalogTicker = z.string().transform(normalizeCatalogTicker)

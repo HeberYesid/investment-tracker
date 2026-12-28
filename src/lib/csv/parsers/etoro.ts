@@ -25,9 +25,9 @@ function matchesTime(a: string, b: string) {
 }
 
 function amount(value?: string) {
-  if (!value || !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) return NaN;
+  if (!value || !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) return Number.NaN;
   const result = Number(value.replaceAll(",", ""));
-  return Number.isFinite(result) ? result : NaN;
+  return Number.isFinite(result) ? result : Number.NaN;
 }
 
 function activitySymbol(row: RawCsvRow) {
