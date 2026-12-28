@@ -17,7 +17,7 @@ function Cutoff({ date }: { date: string }) {
 export function AnnualBenchmarkTable({ rows }: { rows: readonly AnnualBenchmarkRow[] }) {
   return (
     <section className="app-panel">
-      <div role="region" aria-labelledby="annual-benchmark-caption" tabIndex={0} className="rounded-t-2xl">
+      <div role="region" aria-labelledby="annual-benchmark-caption" className="rounded-t-2xl">
         <table role="table" aria-labelledby="annual-benchmark-caption" aria-describedby="annual-benchmark-scope" className="block w-full table-fixed border-separate border-spacing-0 text-sm sm:table">
           <caption className="block px-4 py-4 text-left sm:table-caption sm:px-6">
             <span id="annual-benchmark-caption" className="app-panel-title">{text.title}</span>
@@ -44,7 +44,7 @@ export function AnnualBenchmarkTable({ rows }: { rows: readonly AnnualBenchmarkR
                 </th>
                 {series.map((key) => {
                   const change = row[key];
-                  return <td key={key} role="cell" className={`flex items-baseline justify-between gap-3 border-t border-border-subtle px-4 py-2.5 text-right tabular-nums sm:table-cell sm:border-t-0 sm:border-b sm:px-6 sm:py-3 ${key === "portfolio" ? "bg-accent-soft font-semibold text-accent sm:bg-surface-soft sm:text-text-primary" : "text-text-secondary"}`}>
+                  return <td key={key} className={`flex items-baseline justify-between gap-3 border-t border-border-subtle px-4 py-2.5 text-right tabular-nums sm:table-cell sm:border-t-0 sm:border-b sm:px-6 sm:py-3 ${key === "portfolio" ? "bg-accent-soft font-semibold text-accent sm:bg-surface-soft sm:text-text-primary" : "text-text-secondary"}`}>
                     <span aria-hidden="true" className="text-left sm:hidden">{text[key]}</span>
                     <span data-testid={`annual-return-${key}`} className="font-semibold">{change === null ? labels.metricUnavailable : percent.format(change)}</span>
                   </td>;

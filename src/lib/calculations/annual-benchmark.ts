@@ -103,7 +103,7 @@ function reconstructBook(trades: readonly LedgerTrade[], through: string) {
   }
 
   let positions: Quantities = new Map();
-  for (const date of [...byDate.keys()].sort()) {
+  for (const date of [...byDate.keys()].sort((a, b) => a.localeCompare(b))) {
     const groups = dailyActivity(byDate.get(date)!, seen);
     if (!groups) { invalidSince = date; break; }
     positions = new Map(positions);

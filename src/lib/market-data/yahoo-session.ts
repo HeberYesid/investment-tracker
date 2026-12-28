@@ -32,7 +32,7 @@ function readSetCookieHeader(response: {
   const raw = response.headers.get("set-cookie");
   if (!raw) return "";
   return raw
-    .split(/,(?=[^;]+=)/)
+    .split(/,(?=[^;,=]+=)/)
     .map((part) => part.split(";")[0])
     .join("; ");
 }
