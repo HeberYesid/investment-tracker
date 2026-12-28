@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { verifyRequiredTests, verifyEmailPasswordSignInTests } from "./verify-report.mjs";
+import { verifyRequiredTests, verifyEmailPasswordSignInTests, verifyMonthlySummaryTests } from "./verify-report.mjs";
 
 const passed = (file, title) => ({ file: `tests/e2e/${file}.spec.ts`, title, tests: [{ status: "expected", results: [{ status: "passed" }] }] });
 
@@ -93,4 +93,29 @@ test("el modo de contraseña rechaza errores globales y totales incompatibles", 
   const invalid = emailPasswordReport();
   invalid.errors = [{ message: "fallo global" }];
   assert.throws(() => verifyEmailPasswordSignInTests(invalid), /resultados E2E obligatorios/);
+});
+
+test("el resumen mensual exige sus cuatro flujos sin reintentos ni sustituciones", () => {
+  const file = "monthly-portfolio-summary";
+  const specs = [
+    passed(file, "muestra solo el portafolio activo con historial"),
+    passed(file, "conserva el resumen al aplicar y limpiar filtros"),
+    passed(file, "mantiene lectura móvil y orden de teclado"),
+    passed(file, "valora COP tras ejecutar y repetir la sincronización histórica local"),
+  ];
+  const monthly = {
+    stats: { expected: 4, skipped: 0, unexpected: 0, flaky: 0 },
+    suites: [{ specs }],
+  };
+  assert.equal(verifyMonthlySummaryTests(monthly), 4);
+  for (const mutate of [
+    (cases) => cases.pop(),
+    (cases) => { cases[0] = cases[1]; },
+    (cases) => { cases[0].file = "home.spec.ts"; },
+    (cases) => { cases[0].tests[0].results.push({ status: "passed" }); },
+  ]) {
+    const invalid = structuredClone(monthly);
+    mutate(invalid.suites[0].specs);
+    assert.throws(() => verifyMonthlySummaryTests(invalid), /resultados E2E obligatorios|prueba E2E obligatoria/);
+  }
 });
