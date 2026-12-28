@@ -1,6 +1,10 @@
-# Investment Tracker
+# Investment Tracker · Portafolios en COP y USD
 
-Mobile-first web application for tracking investments across eToro, XTB, Trii, and eTrading Bancolombia with USD as base currency.
+Investment Tracker muestra en pesos y dólares cuánto dinero aportaste y cuánto ganaste o perdiste con tus inversiones.
+
+[Abrir demo](https://investment-tracker-xi-seven.vercel.app) · [Libro de posiciones](src/lib/calculations/position-ledger.ts) · [Rentabilidad ponderada por tiempo](src/lib/calculations/twr.ts)
+
+**Prueba con datos ficticios.** En Windows puedes abrir [Demo.cmd](Demo.cmd) sin conectar Supabase. La aplicación normal sí utiliza Supabase para guardar operaciones.
 
 [Trabajo con agentes](#trabajo-con-agentes) · [Demo interactiva](#demo-de-la-metodología) · [Diagramas e inventario del proyecto](docs/archify/README.md)
 
