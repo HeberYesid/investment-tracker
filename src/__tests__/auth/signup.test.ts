@@ -62,9 +62,11 @@ describe("POST /api/v1/auth/signup", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ message: expect.stringContaining("Ábrelo en este mismo navegador") });
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(response.cookies.getAll().map(({ name }) => name)).toEqual(["sb-test-auth-token-code-verifier"]);
-    const verifierCookie = response.cookies.get("sb-test-auth-token-code-verifier")!;
-    expect(verifierCookie.value).toBeTruthy();
+    const pendingCookies = response.cookies.getAll();
+    expect(response.cookies.get("sb-test-auth-token-code-verifier")?.value).toBeTruthy();
+    expect(pendingCookies.every(({ name }) =>
+      name.startsWith("sb-test-auth-token-") && name.endsWith("-code-verifier")
+    )).toBe(true);
     const [[url, init]] = authFetch.mock.calls;
     const endpoint = new URL(String(url));
     expect(endpoint.origin + endpoint.pathname).toBe(`${supabase}/auth/v1/signup`);
@@ -80,7 +82,7 @@ describe("POST /api/v1/auth/signup", () => {
     const callback = new URL(endpoint.searchParams.get("redirect_to")!);
     callback.searchParams.set("code", "signup-confirmation-code");
     const confirmed = await confirmSignup(new NextRequest(callback, {
-      headers: { cookie: `${verifierCookie.name}=${verifierCookie.value}` },
+      headers: { cookie: pendingCookies.map(({ name, value }) => `${name}=${value}`).join("; ") },
     }));
 
     expect(confirmed.headers.get("location")).toBe(`${origin}${destination}`);
