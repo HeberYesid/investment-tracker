@@ -1,5 +1,7 @@
 # Investment Tracker · Portafolios en COP y USD
 
+[English](README.en.md)
+
 Investment Tracker muestra en pesos y dólares cuánto dinero aportaste y cuánto ganaste o perdiste con tus inversiones.
 
 [Abrir demo](https://investment-tracker-xi-seven.vercel.app) · [Libro de posiciones](src/lib/calculations/position-ledger.ts) · [Rentabilidad ponderada por tiempo](src/lib/calculations/twr.ts)
@@ -7,6 +9,36 @@ Investment Tracker muestra en pesos y dólares cuánto dinero aportaste y cuánt
 **Prueba con datos ficticios.** En Windows puedes abrir [Demo.cmd](Demo.cmd) sin conectar Supabase. La aplicación normal sí utiliza Supabase para guardar operaciones.
 
 [Trabajo con agentes](#trabajo-con-agentes) · [Demo interactiva](#demo-de-la-metodología) · [Diagramas e inventario del proyecto](docs/archify/README.md)
+
+## Recorrido para revisar el proyecto
+
+Si quieres explorar un portafolio completo, abre [la vista previa local](#vista-previa-local-con-datos-ficticios) y recorre **Operaciones**, **Importación** y el análisis de la cartera ficticia. La [portada pública](https://investment-tracker-xi-seven.vercel.app/) se puede visitar sin cuenta. La ruta [Operaciones](https://investment-tracker-xi-seven.vercel.app/trades) pide iniciar sesión.
+
+```mermaid
+flowchart LR
+    UI["Next.js: operaciones y análisis"] --> API["Rutas HTTP y contexto de portafolio"]
+    CSV["Extracto CSV"] --> Preview["Adaptación y validación por fila"]
+    Preview --> API
+    API --> DB["Supabase Auth y PostgreSQL"]
+    DB --> Calc["Cálculos: libro de posiciones, TWR y FX"]
+    Calc --> UI
+```
+
+| Decisión | Dónde verla |
+| --- | --- |
+| Validar CSV por fila y confirmar en lotes con éxito parcial. Una fila inválida puede quedar pendiente mientras se importan las válidas. | [Rutas de importación](src/app/api/v1/imports) · [ADR de importación](docs/adr/002-importacion.md) |
+| Compartir un libro con costo promedio móvil entre las vistas de resultados. El cálculo distingue un cero conciliado de un resultado desconocido. | [Libro de posiciones](src/lib/calculations/position-ledger.ts) · [ADR del libro](docs/adr/009-libro.md) |
+| Conservar la moneda original con USD como base y mostrar valores en COP. El TWR separa el efecto de los aportes de la rentabilidad. | [ADR de moneda](docs/adr/003-moneda.md) · [Cálculo de TWR](src/lib/calculations/twr.ts) |
+
+### Pruebas y CI
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test:run
+```
+
+[CI](https://github.com/HeberYesid/investment-tracker/actions/workflows/ci.yml) combina lint, tipos y cobertura Vitest con un build de producción y pruebas Playwright contra un entorno Supabase desechable. Consulta la [decisión de CI](docs/adr/012-ci.md) para ver qué valida cada grupo.
 
 ## Enfoque del proyecto
 
